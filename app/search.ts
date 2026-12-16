@@ -1,0 +1,96 @@
+import type {Provider} from './config.ts';
+import {duckduckgo} from './engines/duckduckgo.ts';
+import {exa} from './engines/exa.ts';
+import {openai, subscription} from './engines/openai.ts';
+import {tavily} from './engines/tavily.ts';
+import {tinyfish} from './engines/tinyfish.ts';
+import {you} from './engines/you.ts';
+import {cooldown, timedOut} from './search-api.ts';
+import {
+  message,
+  status,
+  type Attempt,
+  type Options,
+  type Result,
+  type SearchArgs,
+} from './types.ts';
+
+const engines = {openai, exa, you, tinyfish, tavily, duckduckgo};
+
+const cooldowns = new Map<Provider, number>();
+
+export const search = async (
+  query: string,
+  {args, ctx, signal, update, settings: {providers}}: Options<SearchArgs>,
+): Promise<Result> => {
+  const {provider = 'auto', domains = [], recency, numResults: limit = 5} = args;
+  const registry = ctx.modelRegistry;
+
+  if (provider !== 'auto' && !providers.includes(provider)) {
+    throw new Error('Provider disabled in tool-web settings');
+  }
+
+  const model =
+    providers.includes('openai') && (provider === 'auto' || provider === 'openai')
+      ? subscription(registry)
+      : undefined;
+
+  const order = provider === 'auto' ? providers.filter(p => p !== 'openai' || model) : [provider];
+  const include = domains.filter(d => !d.startsWith('-'));
+  const exclude = domains.filter(d => d.startsWith('-')).map(d => d.slice(1));
+  const attempts: Attempt[] = [];
+
+  for (const name of order) {
+    signal?.throwIfAborted();
+    const label = name === 'openai' && model ? model.id : name;
+    const attempt: Attempt = {label};
+    const remaining = (cooldowns.get(name) ?? 0) - Date.now();
+
+    if (provider === 'auto' && remaining > 0) {
+      attempt.reason = 'cooldown';
+      attempt.error = `Cooldown, retry in ${Math.ceil(remaining / 1000)}s`;
+    }
+
+    attempts.push(attempt);
+    update({attempts});
+
+    if (attempt.reason) {
+      continue;
+    }
+
+    try {
+      const result = await engines[name]({
+        query,
+        limit,
+        recency,
+        include,
+        exclude,
+        signal,
+        model,
+        registry,
+      });
+
+      if (provider !== 'auto') {
+        cooldowns.delete(name);
+      }
+
+      return {...result, provider: name, attempts};
+    } catch (err) {
+      signal?.throwIfAborted();
+      const delay = cooldown(err);
+
+      if (delay) {
+        cooldowns.set(name, Math.max(cooldowns.get(name) ?? 0, Date.now() + delay));
+      }
+
+      attempt.error = timedOut(err) ? 'timeout' : message(err).slice(0, 300);
+      attempt.reason = status(err) || attempt.error.slice(0, 35);
+    }
+  }
+
+  if (attempts.length === 0) {
+    throw new Error('No supported ChatGPT subscription model');
+  }
+
+  throw new Error(attempts.map(a => `${a.label}: ${a.error}`).join('; '));
+};
