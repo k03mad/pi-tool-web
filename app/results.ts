@@ -178,12 +178,6 @@ export const batch =
 
           Object.assign(row, meta);
 
-          if (row.cloneError) {
-            row.note = ['Clone unavailable; showing the web page.', row.note]
-              .filter(Boolean)
-              .join(' ');
-          }
-
           if (row.title) {
             row.title = row.title.replaceAll(/\s+/g, ' ').trim().slice(0, 250);
           }

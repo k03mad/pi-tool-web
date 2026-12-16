@@ -21,7 +21,7 @@ const cooldowns = new Map<Provider, number>();
 
 export const search = async (
   query: string,
-  {args, ctx, signal, update, settings: {providers}}: Options<SearchArgs>,
+  {args, ctx, signal, update, settings: {providers, openaiFamilies}}: Options<SearchArgs>,
 ): Promise<Result> => {
   const {provider = 'auto', domains = [], recency, numResults: limit = 5} = args;
   const registry = ctx.modelRegistry;
@@ -32,7 +32,7 @@ export const search = async (
 
   const model =
     providers.includes('openai') && (provider === 'auto' || provider === 'openai')
-      ? subscription(registry)
+      ? subscription(registry, openaiFamilies)
       : undefined;
 
   const order = provider === 'auto' ? providers.filter(p => p !== 'openai' || model) : [provider];

@@ -23,17 +23,17 @@ export interface Item {
   content?: {type: string; text?: string; annotations?: Source[]}[];
 }
 
-const families = ['luna', 'terra', 'sol', 'astra'];
-
-export const subscription = (registry: SearchOptions['registry']): SearchOptions['model'] => {
+export const subscription = (
+  registry: SearchOptions['registry'],
+  families: readonly string[],
+): SearchOptions['model'] => {
   const models = registry
     .getAvailable()
     .filter(
       m =>
         ['openai-codex', 'openai'].includes(m.provider) &&
         registry.isUsingOAuth(m) &&
-        (!m.type || m.type === 'chat') &&
-        /^gpt-\d+(?:\.\d+)*-[a-z]+$/.test(m.id),
+        (!m.type || m.type === 'chat'),
     );
 
   models.sort(
@@ -42,7 +42,7 @@ export const subscription = (registry: SearchOptions['registry']): SearchOptions
   );
 
   for (const family of families) {
-    const model = models.find(m => m.id.endsWith(`-${family}`));
+    const model = models.find(m => /^gpt-\d+(?:\.\d+)*-(.+)$/.exec(m.id)?.[1] === family);
 
     if (model) {
       return model;

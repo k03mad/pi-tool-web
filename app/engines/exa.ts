@@ -3,6 +3,7 @@ import {type Result, type SearchOptions, status} from '../types.ts';
 
 export const exa = async (opts: SearchOptions): Promise<Result> => {
   const {query, limit, include, exclude, recency, signal} = opts;
+  const key = process.env['EXA_API_KEY']?.trim();
 
   const args = {
     query,
@@ -15,12 +16,12 @@ export const exa = async (opts: SearchOptions): Promise<Result> => {
       : undefined,
   };
 
-  if (process.env['EXA_API_KEY']) {
+  if (key) {
     const raw = await post(
       'https://api.exa.ai/search',
       {...args, contents: {highlights: true}},
       signal,
-      {'x-api-key': process.env['EXA_API_KEY']},
+      {'x-api-key': key},
     );
 
     return hits(JSON.parse(raw).results, opts);

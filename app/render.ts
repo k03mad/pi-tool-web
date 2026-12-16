@@ -41,7 +41,7 @@ export const renderCall =
       : [args.mode !== 'auto' && args.mode, args.pages, args.refresh && 'refresh'];
 
     const meta = clean(join(filters));
-    const prompt = context?.expanded ? label : truncateToWidth(label, 100);
+    const prompt = context?.expanded ? label : stripTerminalSequences(truncateToWidth(label, 100));
 
     const text = `${theme.fg('toolTitle', theme.bold(name))} ${theme.fg(
       'accent',
@@ -79,7 +79,7 @@ const summary = (row: Row, searching: boolean, many: boolean): string => {
 
   return join([
     row.repo || (!many && row.title),
-    row.cloneError && 'clone failed',
+    row.cloneError && 'GitHub API',
     row.cached ? 'cached' : row.repo && 'cloned',
     row.pages,
     row.chars && `${size} chars`,
@@ -110,7 +110,10 @@ export const renderResult = (
     const outcome = row.error ? theme.fg('error', '✗') : theme.fg('success', '✓');
     const icon = row.status ? theme.fg('dim', '…') : outcome;
 
-    const label = many ? `${truncateToWidth(labels[i] ?? '', width, '…', true)}  ` : '';
+    const label = many
+      ? `${stripTerminalSequences(truncateToWidth(labels[i] ?? '', width, '…', true))}  `
+      : '';
+
     const meta = clean(summary(row, Boolean(searching), many));
     return `  ${icon} ${label}${theme.fg(row.error ? 'error' : 'muted', meta)}`;
   });

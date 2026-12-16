@@ -3,6 +3,7 @@ import type {Result, SearchOptions} from '../types.ts';
 
 export const you = async (opts: SearchOptions): Promise<Result> => {
   const {query, limit, include, exclude, recency, signal} = opts;
+  const key = process.env['YDC_API_KEY']?.trim();
 
   const args = {
     query: include.length === 1 ? `site:${include[0]} ${query}` : query,
@@ -10,7 +11,14 @@ export const you = async (opts: SearchOptions): Promise<Result> => {
     freshness: recency,
   };
 
-  const raw = await mcp('https://api.you.com/mcp/free', 'you-search', args, signal);
+  const raw = await mcp(
+    key ? 'https://api.you.com/mcp' : 'https://api.you.com/mcp/free',
+    'you-search',
+    args,
+    signal,
+    key ? {Authorization: `Bearer ${key}`} : undefined,
+  );
+
   const {web = [], news = []} = JSON.parse(raw).results;
 
   const rows = [...web, ...news].map(

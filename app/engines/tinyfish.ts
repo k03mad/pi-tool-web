@@ -3,6 +3,7 @@ import type {Result, SearchOptions} from '../types.ts';
 
 export const tinyfish = async (opts: SearchOptions): Promise<Result> => {
   const {query, include, exclude, recency, signal} = opts;
+  const key = process.env['TINYFISH_API_KEY']?.trim();
 
   const args = {
     query,
@@ -11,9 +12,13 @@ export const tinyfish = async (opts: SearchOptions): Promise<Result> => {
     recency_minutes: recency ? days[recency] * 1440 : undefined,
   };
 
-  const raw = await mcp('https://agent.tinyfish.ai/mcp', 'search', args, signal, {
-    'X-TinyFish-Access-Mode': 'keyless',
-  });
+  const raw = await mcp(
+    'https://agent.tinyfish.ai/mcp',
+    'search',
+    args,
+    signal,
+    key ? {'X-API-Key': key} : {'X-TinyFish-Access-Mode': 'keyless'},
+  );
 
   return hits(JSON.parse(raw).results, opts);
 };

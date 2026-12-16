@@ -4,7 +4,7 @@ import {BlockList} from 'node:net';
 import paths from 'node:path';
 
 import {cacheableURL, hash, request, save} from '../storage.ts';
-import {missing, type Result, type Options} from '../types.ts';
+import {missing, type Result, type Options, status} from '../types.ts';
 
 const nonPublic = new BlockList();
 
@@ -93,10 +93,13 @@ export const jina = async (
   await checkPublic(url, settings.jinaBlockedDomains);
   signal?.throwIfAborted();
 
+  const key = process.env['JINA_API_KEY']?.trim();
+
   const headers = {
     'Accept': 'application/json',
     'DNT': '1',
     'X-Engine': 'browser',
+    ...(key && {Authorization: `Bearer ${key}`}),
     ...(args.refresh && {'X-No-Cache': 'true'}),
   };
 
@@ -105,7 +108,14 @@ export const jina = async (
     {headers, redirect: 'error'},
     signal,
     30,
-  );
+  ).catch((err: unknown) => {
+    if (status(err) === 401) {
+      const hint = key ? 'Check JINA_API_KEY.' : 'Set JINA_API_KEY or try mode: auto.';
+      throw new Error(`Jina Reader: HTTP 401. ${hint}`, {cause: err});
+    }
+
+    throw err;
+  });
 
   const {code, data, message} = JSON.parse(raw);
 

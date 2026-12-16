@@ -3,6 +3,7 @@ import type {Result, SearchOptions} from '../types.ts';
 
 export const tavily = async (opts: SearchOptions): Promise<Result> => {
   const {query, limit, include, exclude, recency, signal} = opts;
+  const key = process.env['TAVILY_API_KEY']?.trim();
 
   const args = {
     query,
@@ -13,9 +14,12 @@ export const tavily = async (opts: SearchOptions): Promise<Result> => {
     exclude_domains: exclude.length > 0 ? exclude : undefined,
   };
 
-  const raw = await post('https://api.tavily.com/search', args, signal, {
-    'X-Tavily-Access-Mode': 'keyless',
-  });
+  const raw = await post(
+    'https://api.tavily.com/search',
+    args,
+    signal,
+    key ? {Authorization: `Bearer ${key}`} : {'X-Tavily-Access-Mode': 'keyless'},
+  );
 
   return hits(JSON.parse(raw).results, opts);
 };

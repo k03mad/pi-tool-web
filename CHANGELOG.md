@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.3]
+
+### Added
+
+- GitHub clones show progress. If Git is missing, fails or times out, the GitHub API supplies the requested file or directory preview without a local checkout.
+- You.com, TinyFish, Tavily and Jina Reader accept optional API keys.
+- `openaiFamilies` sets the model family order for searches using a ChatGPT subscription.
+
+### Changed
+
+- Automatic search now tries Tavily last by default.
+
+### Fixed
+
+- Long URLs and search queries no longer clear the card background after the ellipsis.
+
 ## [0.1.2]
 
 ### Changed
