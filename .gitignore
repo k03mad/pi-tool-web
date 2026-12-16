@@ -4,5 +4,4 @@ node_modules/
 .env*
 ext-config.json
 *.jsonl
-!demo/session.jsonl
 *.log

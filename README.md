@@ -11,7 +11,7 @@
 
 Search the web and read pages, PDFs and GitHub repositories in [Pi](https://pi.dev).
 
-![Pi runs two web searches and fetches three URLs, showing provider fallback, a cache hit and a GitHub clone](./screenshot.png)
+![Pi runs two web searches and fetches three URLs, showing provider fallback, a cache hit and a GitHub clone](./screenshot.svg)
 
 ## Install
 
