@@ -3,6 +3,8 @@ import paths from 'node:path';
 
 import {getAgentDir} from '@earendil-works/pi-coding-agent';
 
+import {ignoreMissing} from './types.ts';
+
 export const providers = ['openai', 'exa', 'you', 'tinyfish', 'tavily', 'duckduckgo'] as const;
 export type Provider = (typeof providers)[number];
 
@@ -12,19 +14,9 @@ export interface Settings {
 }
 
 export const settings = async (): Promise<Settings> => {
-  let raw;
-
-  try {
-    raw = await readFile(paths.join(getAgentDir(), 'ext-config.json'), 'utf8');
-  } catch (err) {
-    if (!(err instanceof Error && 'code' in err && err.code === 'ENOENT')) {
-      throw err;
-    }
-
-    raw = '{}';
-  }
-
-  const config = JSON.parse(raw);
+  const file = paths.join(getAgentDir(), 'ext-config.json');
+  const raw = await readFile(file, 'utf8').catch(ignoreMissing);
+  const config = JSON.parse(raw ?? '{}');
   const {'tool-web': value = {}} = config;
 
   if (

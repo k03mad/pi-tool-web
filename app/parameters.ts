@@ -45,12 +45,8 @@ const array = (value: unknown): unknown => {
 export const prepareArguments =
   <T>(singular: string, plural: string): ((input: unknown) => T) =>
   (input: unknown): T => {
-    const {[singular]: single, ...args} = (input ?? {}) as Record<string, unknown>;
-
-    const result: Record<string, unknown> = {
-      ...args,
-      [plural]: array(args[plural] ?? single),
-    };
+    const {[singular]: single, ...result} = (input ?? {}) as Record<string, unknown>;
+    result[plural] = array(result[plural] ?? single);
 
     if ('domains' in result) {
       result['domains'] = array(result['domains']);

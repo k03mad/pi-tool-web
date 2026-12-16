@@ -133,8 +133,8 @@ export const mcp = async (
   }
 
   const text = result?.content
-    ?.filter((c: {type: string}) => c.type === 'text')
-    .map((c: {text: string}) => c.text)
+    ?.filter(c => c.type === 'text')
+    .map(c => c.text)
     .join('\n')
     .trim();
 

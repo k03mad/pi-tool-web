@@ -1,21 +1,19 @@
 import {allowed, cooldown, days, hits, mcp, post} from '../search-api.ts';
-import type {Result, SearchOptions} from '../types.ts';
+import {type Result, type SearchOptions, status} from '../types.ts';
 
 export const exa = async (opts: SearchOptions): Promise<Result> => {
   const {query, limit, include, exclude, recency, signal} = opts;
-  const args: Record<string, unknown> = {query, type: 'auto', numResults: limit};
 
-  if (include.length > 0) {
-    args['includeDomains'] = include;
-  }
-
-  if (exclude.length > 0) {
-    args['excludeDomains'] = exclude;
-  }
-
-  if (recency) {
-    args['startPublishedDate'] = new Date(Date.now() - days[recency] * 86_400_000).toISOString();
-  }
+  const args = {
+    query,
+    type: 'auto',
+    numResults: limit,
+    includeDomains: include.length > 0 ? include : undefined,
+    excludeDomains: exclude.length > 0 ? exclude : undefined,
+    startPublishedDate: recency
+      ? new Date(Date.now() - days[recency] * 86_400_000).toISOString()
+      : undefined,
+  };
 
   if (process.env['EXA_API_KEY']) {
     const raw = await post(
@@ -42,7 +40,7 @@ export const exa = async (opts: SearchOptions): Promise<Result> => {
   } catch (err) {
     signal?.throwIfAborted();
 
-    if (cooldown(err) || (err instanceof Error && 'status' in err && err.status === 429)) {
+    if (cooldown(err) || status(err) === 429) {
       throw err;
     }
 

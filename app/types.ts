@@ -77,3 +77,9 @@ export const status = (error: unknown): number | undefined =>
 
 export const missing = (error: unknown): boolean =>
   error instanceof Error && 'code' in error && error.code === 'ENOENT';
+
+export const ignoreMissing = (error: unknown): undefined => {
+  if (!missing(error)) {
+    throw error;
+  }
+};

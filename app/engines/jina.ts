@@ -93,15 +93,12 @@ export const jina = async (
   await checkPublic(url, settings.jinaBlockedDomains);
   signal?.throwIfAborted();
 
-  const headers: Record<string, string> = {
+  const headers = {
     'Accept': 'application/json',
     'DNT': '1',
     'X-Engine': 'browser',
+    ...(args.refresh && {'X-No-Cache': 'true'}),
   };
-
-  if (args.refresh) {
-    headers['X-No-Cache'] = 'true';
-  }
 
   const raw = await request(
     `https://r.jina.ai/${url.href}`,

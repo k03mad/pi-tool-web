@@ -152,9 +152,7 @@ const pdfPage = async (
         .join('')
         .trim();
 
-      if (text) {
-        hasText = true;
-      }
+      hasText ||= Boolean(text);
 
       blocks.push(`<!-- page ${number} -->\n${text}`);
       page.cleanup();

@@ -5,7 +5,7 @@ import paths from 'node:path';
 import {withFileMutationQueue} from '@earendil-works/pi-coding-agent';
 
 import {directory, hash, request, save} from './storage.ts';
-import {missing, message, type Options, type Result} from './types.ts';
+import {ignoreMissing, message, type Options, type Result} from './types.ts';
 
 interface Repository {
   owner: string;
@@ -152,12 +152,10 @@ const refsFor = async (
   signal: AbortSignal,
 ): Promise<{head: string | undefined; names: string[]}> => {
   if (!refresh) {
-    try {
-      return JSON.parse(await readFile(path, 'utf8'));
-    } catch (err) {
-      if (!missing(err)) {
-        throw err;
-      }
+    const raw = await readFile(path, 'utf8').catch(ignoreMissing);
+
+    if (raw !== undefined) {
+      return JSON.parse(raw);
     }
   }
 
@@ -218,21 +216,18 @@ const checkout = async (
     const path = parts.slice(ref.split('/').length);
 
     if (!args.refresh) {
-      try {
-        const name = JSON.parse(await readFile(pointer, 'utf8'));
+      const raw = await readFile(pointer, 'utf8').catch(ignoreMissing);
+
+      if (raw !== undefined) {
+        const name = JSON.parse(raw);
 
         if (name.startsWith(`${prefix}-`) && /^[\w.@-]+$/.test(name)) {
           const dir = paths.join(parent, name);
+          const gitDir = await stat(paths.join(dir, '.git')).catch(ignoreMissing);
 
-          const gitDir = await stat(paths.join(dir, '.git'));
-
-          if (gitDir.isDirectory()) {
+          if (gitDir?.isDirectory()) {
             return {dir, path, label, cached: true};
           }
-        }
-      } catch (err) {
-        if (!missing(err)) {
-          throw err;
         }
       }
     }

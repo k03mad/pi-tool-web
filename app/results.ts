@@ -66,7 +66,7 @@ const format = async (
     separator.length * (blocks.length - 1) -
     blocks.reduce((n, b) => n + b.prefix.length, 0);
 
-  const sorted = [...blocks].toSorted((a, b) => a.body.length - b.body.length);
+  const sorted = blocks.toSorted((a, b) => a.body.length - b.body.length);
 
   for (const [i, block] of sorted.entries()) {
     const {row, body, prefix} = block;
@@ -131,13 +131,7 @@ export const batch =
     perform: (input: string, options: Options<A>) => Promise<Result>,
     settings: Settings,
   ): Execute<A> =>
-  async (
-    _id: string,
-    args: A,
-    signal: AbortSignal | undefined,
-    onUpdate: AgentToolUpdateCallback<Details> | undefined,
-    ctx: ExtensionContext,
-  ): Promise<AgentToolResult<Details>> => {
+  async (_id, args, signal, onUpdate, ctx) => {
     const options = {args, signal, ctx, settings, root: sessionDir(ctx)};
 
     const rows: Row[] = [...new Set(args[key].map(s => s.trim()))].map(input => ({
