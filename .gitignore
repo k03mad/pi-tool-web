@@ -1,7 +1,2 @@
-node_modules/
 .DS_Store
-.pi/
-.env*
-ext-config.json
-*.jsonl
-*.log
+node_modules
