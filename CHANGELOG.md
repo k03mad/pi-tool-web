@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.6]
+
+### Changed
+
+- Shortened the descriptions of `web_search`, `web_fetch` and their parameters to use less context.
+
 ## [0.1.5]
 
 ### Changed

@@ -22,7 +22,7 @@ const budget = (size: number): TOptional<TInteger> =>
   Type.Optional(
     Type.Integer({
       minimum: 256,
-      description: `Total inline characters (default ${size}); full truncated results saved to disk.`,
+      description: `Inline character limit (default ${size}); overflow saved to disk.`,
     }),
   );
 
@@ -71,12 +71,11 @@ export const searchParams = Type.Object(
     ),
     recency: Type.Optional(choice(['day', 'week', 'month', 'year'] as const)),
     domains: Type.Optional(
-      Type.Array(Type.String(), {description: 'Limit to domains; prefix - to exclude.'}),
+      Type.Array(Type.String(), {description: 'Allow domains; prefix - to exclude.'}),
     ),
     provider: Type.Optional(
       choice(['auto', ...providers] as const, {
-        description:
-          'Always start with auto. Only force a provider to improve insufficient prior results. No fallback when forced.',
+        description: 'Start with auto. Override only for poor results; disables fallback.',
       }),
     ),
     maxChars: budget(30_000),
@@ -90,13 +89,11 @@ export const fetchParams = Type.Object(
     mode: Type.Optional(
       choice(['auto', 'full', 'raw', 'jina'] as const, {
         description:
-          'Main content (default), full Markdown, raw text, or jina for JS pages. Jina sends the URL externally: public, non-sensitive URLs only.',
+          'auto: main content; full: Markdown; raw: text. Jina renders JS externally: public, non-sensitive URLs only.',
       }),
     ),
-    pages: Type.Optional(
-      Type.String({description: 'PDF pages (1-based), e.g. 1-3, 15. Default all.'}),
-    ),
-    refresh: Type.Optional(Type.Boolean({description: 'Bypass and update the session cache.'})),
+    pages: Type.Optional(Type.String({description: 'PDF pages, e.g. 1-3, 15 (default all).'})),
+    refresh: Type.Optional(Type.Boolean({description: 'Refresh the session cache.'})),
     maxChars: budget(50_000),
   },
   {additionalProperties: false},

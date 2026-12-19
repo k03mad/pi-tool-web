@@ -23,7 +23,7 @@ export default function toolWeb(pi: ExtensionAPI): void {
 
     const namespace = {
       name: 'web',
-      description: 'Search and read web pages: web_search, web_fetch',
+      description: 'Search and read web pages',
     };
 
     const exposure = pi.getActiveTools().includes('codemode') ? 'deferred' : 'direct';
@@ -33,8 +33,7 @@ export default function toolWeb(pi: ExtensionAPI): void {
       label: 'Web Search',
       namespace,
       exposure,
-      description:
-        'Search in parallel for a cited answer or links and snippets. Read promising results with web_fetch.',
+      description: 'Search the web in parallel for cited answers or links with snippets.',
       parameters: searchParams,
       prepareArguments: prepareArguments<SearchArgs>('query', 'queries'),
       execute: batch('queries', 3, search, config),
@@ -48,7 +47,7 @@ export default function toolWeb(pi: ExtensionAPI): void {
       namespace,
       exposure,
       description:
-        'Read web pages, PDFs and text. GitHub repo/tree/blob URLs return a shallow clone and content; issues/PRs return threads. Binaries saved locally.',
+        'Read pages, PDFs or text; save binaries. GitHub: shallow clone for repo/tree/blob, threads for issues/PRs.',
       parameters: fetchParams,
       prepareArguments: prepareArguments<FetchArgs>('url', 'urls'),
       execute: batch('urls', 4, fetchPage, config),
