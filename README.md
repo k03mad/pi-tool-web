@@ -1,17 +1,15 @@
-<p align="center">
-  <a href="https://github.com/k03mad/pi-cmd-btw">cmd-btw</a> · <a href="https://github.com/k03mad/pi-cmd-context">cmd-context</a><br>
-  <a href="https://github.com/k03mad/pi-prompt-code-audit">prompt-code-audit</a> · <a href="https://github.com/k03mad/pi-prompt-codex-image">prompt-codex-image</a> · <a href="https://github.com/k03mad/pi-prompt-deps-rollout">prompt-deps-rollout</a><br>
-  <a href="https://github.com/k03mad/pi-tool-background">tool-background</a> · <a href="https://github.com/k03mad/pi-tool-recall">tool-recall</a> · <a href="https://github.com/k03mad/pi-tool-reload">tool-reload</a> · <a href="https://github.com/k03mad/pi-tool-todo">tool-todo</a> · <strong><code>tool-web</code></strong><br>
-  <a href="https://github.com/k03mad/pi-ui-bell">ui-bell</a> · <a href="https://github.com/k03mad/pi-ui-clean-copy">ui-clean-copy</a> · <a href="https://github.com/k03mad/pi-ui-edit">ui-edit</a> · <a href="https://github.com/k03mad/pi-ui-footer">ui-footer</a> · <a href="https://github.com/k03mad/pi-ui-rounded">ui-rounded</a> · <a href="https://github.com/k03mad/pi-ui-shell">ui-shell</a> · <a href="https://github.com/k03mad/pi-ui-sidebar">ui-sidebar</a> · <a href="https://github.com/k03mad/pi-ui-timer">ui-timer</a><br>
-  <a href="https://github.com/k03mad/pi-session-name">session-name</a> · <a href="https://github.com/k03mad/pi-session-temp">session-temp</a><br>
-  <a href="https://github.com/k03mad/pi-agents-md">agents-md</a> · <a href="https://github.com/k03mad/pi-config-backup">config-backup</a> · <a href="https://github.com/k03mad/pi-openai-fast">openai-fast</a>
-</p>
+[cmd-btw](https://github.com/k03mad/pi-cmd-btw/blob/master/README.md) · [cmd-context](https://github.com/k03mad/pi-cmd-context/blob/master/README.md)\
+[prompt-code-audit](https://github.com/k03mad/pi-prompt-code-audit/blob/master/README.md) · [prompt-codex-image](https://github.com/k03mad/pi-prompt-codex-image/blob/master/README.md) · [prompt-deps-rollout](https://github.com/k03mad/pi-prompt-deps-rollout/blob/master/README.md)\
+[tool-background](https://github.com/k03mad/pi-tool-background/blob/master/README.md) · [tool-recall](https://github.com/k03mad/pi-tool-recall/blob/master/README.md) · [tool-reload](https://github.com/k03mad/pi-tool-reload/blob/master/README.md) · [tool-todo](https://github.com/k03mad/pi-tool-todo/blob/master/README.md) · **`tool-web`**\
+[ui-bell](https://github.com/k03mad/pi-ui-bell/blob/master/README.md) · [ui-clean-copy](https://github.com/k03mad/pi-ui-clean-copy/blob/master/README.md) · [ui-edit](https://github.com/k03mad/pi-ui-edit/blob/master/README.md) · [ui-footer](https://github.com/k03mad/pi-ui-footer/blob/master/README.md) · [ui-rounded](https://github.com/k03mad/pi-ui-rounded/blob/master/README.md) · [ui-shell](https://github.com/k03mad/pi-ui-shell/blob/master/README.md) · [ui-sidebar](https://github.com/k03mad/pi-ui-sidebar/blob/master/README.md) · [ui-timer](https://github.com/k03mad/pi-ui-timer/blob/master/README.md)\
+[session-name](https://github.com/k03mad/pi-session-name/blob/master/README.md) · [session-temp](https://github.com/k03mad/pi-session-temp/blob/master/README.md)\
+[agents-md](https://github.com/k03mad/pi-agents-md/blob/master/README.md) · [config-backup](https://github.com/k03mad/pi-config-backup/blob/master/README.md) · [openai-fast](https://github.com/k03mad/pi-openai-fast/blob/master/README.md)
 
-# Pi Tool Web
+# [Pi Tool Web](https://pi.dev/packages/@k03mad/pi-tool-web)
 
 Search the web and read pages, PDFs and GitHub repositories in [Pi](https://pi.dev).
 
-![Pi runs two web searches and fetches three URLs, showing provider fallback, a cache hit and a GitHub clone](./screenshot.svg)
+![Pi runs two web searches and fetches three URLs, showing provider fallback, a cache hit and a GitHub repository](https://raw.githubusercontent.com/k03mad/pi-tool-web/master/screenshot.svg)
 
 ## Install
 
@@ -29,8 +27,7 @@ Ask Pi to search for a topic or give it URLs to read. For example:
 
 Pi can run up to five searches or fetch up to ten URLs per call. It saves long results locally so it can read the rest without repeating the request.
 
-<details>
-<summary>Options for <code>web_search</code> and <code>web_fetch</code></summary>
+## Tool options
 
 ### `web_search`
 
@@ -58,9 +55,7 @@ For GitHub links, `clean` and `full` read files, directory listings with a READM
 
 `maxChars` limits the combined results of one call. It defaults to 30,000 characters for search and 50,000 for fetch.
 
-</details>
-
-With [pi-session-temp](https://github.com/k03mad/pi-session-temp), files stay in `$PI_SESSION_TEMP/tool-web/`. Otherwise, Pi uses a session folder in the system temp directory. The extension does not delete saved files automatically.
+With [pi-session-temp](https://github.com/k03mad/pi-session-temp/blob/master/README.md), files stay in `$PI_SESSION_TEMP/tool-web/`. Otherwise, Pi uses a session folder in the system temp directory. The extension does not delete saved files automatically.
 
 ## Configuration
 

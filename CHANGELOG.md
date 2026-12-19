@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.1]
+
+### Changed
+
+- Updated the README menu, package link and screenshot, and made tool options visible without expanding a section.
+
 ## [0.2.0]
 
 ### Changed
