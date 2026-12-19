@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.0]
+
+### Changed
+
+- **Breaking:** `web_fetch` now defaults to `clean` instead of `auto`. GitHub links use the API by default. Set `mode: "clone"` to get a local checkout of a repository, directory or file. Clone failures no longer fall back to the API.
+- Use arrays for `queries`, `urls` and `domains`, and `mode: "raw"` for source text. The tools no longer translate `query`, `url` or `raw` aliases.
+- GitHub requests now retry anonymously only when the GitHub CLI is missing or requires login.
+
 ## [0.1.8]
 
 ### Changed

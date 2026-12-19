@@ -118,10 +118,11 @@ export const download = async (
   url: URL,
   {root, args, signal, update}: Options,
 ): Promise<Download> => {
-  const key = hash(`${args.mode ?? 'auto'}:${url.href}`);
+  const mode = args.mode ?? 'clean';
+  const accept = mode === 'full' ? html : markdown;
+  const key = hash(`${mode}:${url.href}`);
   const meta = paths.join(root, 'pages', `${key}.json`);
   const cacheable = cacheableURL(url);
-  const mode = args.mode ?? 'auto';
 
   if (cacheable && !args.refresh) {
     try {
@@ -152,7 +153,7 @@ export const download = async (
   try {
     const res = await fetch(url, {
       headers: {
-        'Accept': {auto: markdown, full: html, raw: '*/*', jina: '*/*'}[mode],
+        'Accept': mode === 'raw' ? '*/*' : accept,
         'User-Agent': 'pi-tool-web/0.1',
         'Accept-Language': 'en-US,en;q=0.9',
       },

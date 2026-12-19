@@ -190,7 +190,7 @@ export const fetchPage = async (input: string, options: Options): Promise<Result
 
   const raw = args.mode === 'raw';
 
-  if (!raw && /^(www\.)?github\.com$/.test(url.hostname)) {
+  if (!raw) {
     const result = await github(url, options);
 
     if (result) {

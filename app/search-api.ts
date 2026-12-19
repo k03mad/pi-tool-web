@@ -56,7 +56,7 @@ export const post = (
   body: unknown,
   signal: AbortSignal | undefined,
   headers: Record<string, string> = {},
-  seconds = 20,
+  seconds?: number,
 ): Promise<string> =>
   request(
     url,

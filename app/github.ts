@@ -6,7 +6,7 @@ import {createInterface} from 'node:readline';
 import {withFileMutationQueue} from '@earendil-works/pi-coding-agent';
 
 import {directory, hash, request, save} from './storage.ts';
-import {ignoreMissing, message, type Options, type Result, status as httpStatus} from './types.ts';
+import {ignoreMissing, missing, type Options, type Result, status as httpStatus} from './types.ts';
 
 interface Repository {
   owner: string;
@@ -14,7 +14,6 @@ interface Repository {
   slug: string;
   parts: string[];
   blob: boolean;
-  ref?: string;
 }
 interface Thread {
   slug: string;
@@ -128,7 +127,7 @@ const run = (
       progress([`${phase.toLowerCase()} ${match[2]}`, size, speed].filter(Boolean).join(' · '));
     });
 
-    child.on('error', error => reject(Object.assign(error, {cmd})));
+    child.on('error', reject);
 
     child.on('close', code => {
       signal.removeEventListener('abort', stop);
@@ -138,17 +137,32 @@ const run = (
       } else if (code === 0) {
         resolve(out);
       } else {
-        reject(
-          Object.assign(
-            new Error(
-              err.trim().replaceAll(/https?:\/\/[^\s/]+@/gi, 'https://') || `${cmd} failed`,
-            ),
-            {cmd},
-          ),
-        );
+        const message = err.trim().replaceAll(/https?:\/\/[^\s/]+@/gi, 'https://');
+        reject(Object.assign(new Error(message || `${cmd} failed`), {code}));
       }
     });
   });
+};
+
+const gh = async (args: string[], signal: AbortSignal): Promise<string | undefined> => {
+  try {
+    return await run('gh', args, signal);
+  } catch (err) {
+    signal.throwIfAborted();
+
+    const status = err instanceof Error && /\(HTTP (\d{3})\)/.exec(err.message)?.[1];
+
+    if (status) {
+      throw Object.assign(err, {status: Number(status)});
+    }
+
+    // use anonymous HTTP only when gh is missing or requires login (exit 4)
+    if (missing(err) || (err instanceof Error && 'code' in err && err.code === 4)) {
+      return;
+    }
+
+    throw err;
+  }
 };
 
 const location = (pathname: string): Repository | Thread | undefined => {
@@ -250,7 +264,6 @@ const checkout = async (
       throw new Error('Invalid or missing GitHub ref');
     }
 
-    info.ref = ref;
     const label = `${slug}@${ref}`;
     const prefix = `${repo}@${ref.replaceAll(/[^\w.-]/g, '_').slice(0, 60)}-${hash(ref).slice(0, 8)}`;
     const pointer = paths.join(parent, `.${prefix}.json`);
@@ -378,15 +391,15 @@ const contents = async (info: Repository, signal: AbortSignal): Promise<Result> 
     const endpoint = `repos/${slug}/${resource}`;
     const accept = raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json';
 
-    try {
-      return await run('gh', ['api', endpoint, '-H', `Accept: ${accept}`], signal);
-    } catch {
-      signal.throwIfAborted();
-      return request(`https://api.github.com/${endpoint}`, {headers: {Accept: accept}}, signal, 15);
-    }
+    const response = await gh(['api', endpoint, '-H', `Accept: ${accept}`], signal);
+
+    return (
+      response ??
+      request(`https://api.github.com/${endpoint}`, {headers: {Accept: accept}}, signal, 15)
+    );
   };
 
-  let ref = info.ref ?? parts[0];
+  let ref = parts[0];
 
   const read = (file?: string): Promise<string> => {
     const path = parts.slice(ref?.split('/').length ?? 0);
@@ -405,7 +418,7 @@ const contents = async (info: Repository, signal: AbortSignal): Promise<Result> 
   try {
     data = await read();
   } catch (err) {
-    if (info.ref || !ref || httpStatus(err) !== 404 || parts.length <= (blob ? 2 : 1)) {
+    if (!ref || httpStatus(err) !== 404 || parts.length <= (blob ? 2 : 1)) {
       throw err;
     }
 
@@ -428,7 +441,7 @@ const contents = async (info: Repository, signal: AbortSignal): Promise<Result> 
     data = await read();
   }
 
-  const title = ref ? `${slug}@${parts.join('/') || ref}` : slug;
+  const title = ref ? `${slug}@${parts.join('/')}` : slug;
 
   if (blob) {
     if (Buffer.byteLength(data) > 10 * 1024 * 1024) {
@@ -474,12 +487,12 @@ const thread = async ({slug, kind, number}: Thread, signal: AbortSignal): Promis
   const fields = `title,state,author,body,comments${pr ? ',reviews,files' : ''}`;
   let data: ThreadData;
 
-  try {
-    data = JSON.parse(
-      await run('gh', [pr ? 'pr' : 'issue', 'view', number, '-R', slug, '--json', fields], signal),
-    );
-  } catch {
-    signal.throwIfAborted();
+  const response = await gh(
+    [pr ? 'pr' : 'issue', 'view', number, '-R', slug, '--json', fields],
+    signal,
+  );
+
+  if (response === undefined) {
     const headers = {Accept: 'application/vnd.github+json'};
 
     const get = async <T>(path: string): Promise<T> => {
@@ -503,6 +516,8 @@ const thread = async ({slug, kind, number}: Thread, signal: AbortSignal): Promis
       data.reviews = await get(`pulls/${number}/reviews?per_page=100`);
       data.files = await get(`pulls/${number}/files?per_page=100`);
     }
+  } else {
+    data = JSON.parse(response);
   }
 
   const blocks = [
@@ -535,43 +550,31 @@ const thread = async ({slug, kind, number}: Thread, signal: AbortSignal): Promis
   return {title: data.title, text: blocks.join('\n\n')};
 };
 
-export const github = async (url: URL, options: Options): Promise<Result | undefined> => {
-  const info = location(url.pathname);
+export const github = (url: URL, options: Options): Promise<Result> | undefined => {
+  const info = /^(www\.)?github\.com$/.test(url.hostname) ? location(url.pathname) : undefined;
+
+  const deadline = (ms: number): AbortSignal => {
+    const timeout = AbortSignal.timeout(ms);
+    return options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+  };
+
+  if (options.args.mode === 'clone') {
+    if (!info || 'number' in info) {
+      throw new Error('Clone mode requires a GitHub repository, directory or file URL.');
+    }
+
+    return repository(info, {...options, signal: deadline(180_000)});
+  }
 
   if (!info) {
     return;
   }
 
-  const timeout = AbortSignal.timeout('number' in info ? 30_000 : 180_000);
-  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
-
   if ('number' in info) {
     options.update({status: `reading ${info.slug}#${info.number}`});
-    return thread(info, signal);
+    return thread(info, deadline(30_000));
   }
 
-  try {
-    return await repository(info, {...options, signal});
-  } catch (err) {
-    options.signal?.throwIfAborted();
-
-    if (!timeout.aborted && !(err instanceof Error && 'cmd' in err && err.cmd === 'git')) {
-      throw err;
-    }
-
-    const reason = timeout.aborted ? 'Clone timed out after 180s' : 'Clone failed';
-    const deadline = AbortSignal.timeout(15_000);
-    const fallback = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline;
-    options.update({cloneError: message(err), status: `reading ${info.slug} via GitHub API`});
-
-    try {
-      const result = await contents(info, fallback);
-      options.signal?.throwIfAborted();
-      return {...result, note: `${reason}. Fetched via GitHub API. No local checkout.`};
-    } catch (err_) {
-      options.signal?.throwIfAborted();
-      const detail = deadline.aborted ? 'timed out after 15s' : message(err_);
-      throw new Error(`${reason}. GitHub API: ${detail}`, {cause: err_});
-    }
-  }
+  options.update({status: `reading ${info.slug} via GitHub API`});
+  return contents(info, deadline(15_000));
 };

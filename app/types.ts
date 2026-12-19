@@ -27,7 +27,6 @@ export interface Row {
   file?: string | undefined;
   cached?: boolean | undefined;
   repo?: string;
-  cloneError?: string;
   pages?: string;
   output?: string;
   error?: string;

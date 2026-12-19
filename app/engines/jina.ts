@@ -72,7 +72,7 @@ export const jina = async (
   {root, args, signal, update, settings}: Options,
 ): Promise<Result> => {
   if (args.pages) {
-    throw new Error('Use auto mode to select PDF pages');
+    throw new Error('Use the default mode to select PDF pages');
   }
 
   const path = paths.join(root, 'pages', `jina-${hash(url.href)}.json`);
@@ -110,7 +110,7 @@ export const jina = async (
     30,
   ).catch((err: unknown) => {
     if (status(err) === 401) {
-      const hint = key ? 'Check JINA_API_KEY.' : 'Set JINA_API_KEY or try mode: auto.';
+      const hint = key ? 'Check JINA_API_KEY.' : 'Set JINA_API_KEY or use the default mode.';
       throw new Error(`Jina Reader: HTTP 401. ${hint}`, {cause: err});
     }
 

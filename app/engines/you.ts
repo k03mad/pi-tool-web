@@ -7,7 +7,7 @@ export const you = async (opts: SearchOptions): Promise<Result> => {
 
   const args = {
     query: include.length === 1 ? `site:${include[0]} ${query}` : query,
-    count: include.length > 1 || exclude.length > 0 ? Math.max(30, limit) : limit,
+    count: include.length > 1 || exclude.length > 0 ? 30 : limit,
     freshness: recency,
   };
 

@@ -26,43 +26,6 @@ const budget = (size: number): TOptional<TInteger> =>
     }),
   );
 
-const array = (value: unknown): unknown => {
-  if (typeof value !== 'string') {
-    return value;
-  }
-
-  if (!value.trimStart().startsWith('[')) {
-    return [value];
-  }
-
-  try {
-    return JSON.parse(value);
-  } catch {
-    return value;
-  }
-};
-
-export const prepareArguments =
-  <T>(singular: string, plural: string): ((input: unknown) => T) =>
-  (input: unknown): T => {
-    const {[singular]: single, ...result} = (input ?? {}) as Record<string, unknown>;
-    result[plural] = array(result[plural] ?? single);
-
-    if ('domains' in result) {
-      result['domains'] = array(result['domains']);
-    }
-
-    if (singular === 'url' && 'raw' in result) {
-      if (result['raw'] === true || result['raw'] === 'true') {
-        result['mode'] ??= 'raw';
-      }
-
-      delete result['raw'];
-    }
-
-    return result as T;
-  };
-
 export const searchParams = Type.Object(
   {
     queries: list(5),
@@ -87,9 +50,9 @@ export const fetchParams = Type.Object(
   {
     urls: list(10),
     mode: Type.Optional(
-      choice(['auto', 'full', 'raw', 'jina'] as const, {
+      choice(['clean', 'full', 'raw', 'jina', 'clone'] as const, {
         description:
-          'auto: main content; full: Markdown; raw: text. Jina renders JS externally: public, non-sensitive URLs only.',
+          'Markdown: clean (default) tries to omit menus and footers; full keeps them. raw: source text. jina: external JS rendering for public, non-sensitive URLs only. clone: shallow clone a GitHub repo/tree/blob to explore multiple files locally.',
       }),
     ),
     pages: Type.Optional(Type.String({description: 'PDF pages, e.g. 1-3, 15 (default all).'})),

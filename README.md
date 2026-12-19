@@ -43,10 +43,17 @@ Each entry in `queries` returns a cited answer from OpenAI or a list of links an
 
 ### `web_fetch`
 
-For each entry in `urls`, `auto` requests Markdown first and extracts the main content from HTML. Use `full` for the whole page as Markdown, `raw` for the original text or `jina` for a public page that needs JavaScript.
+For each entry in `urls`, `mode` controls how Pi reads web pages:
+
+- `clean` (default) prefers Markdown and tries to remove menus and footers from HTML.
+- `full` converts the entire page to Markdown, including menus and footers.
+- `raw` returns the original text, including HTML markup.
+- `jina` uses an external service to render JavaScript. Use it only for public, non-sensitive URLs.
+- `clone` creates a shallow checkout for GitHub repository, directory or file links. Pi returns a local path and preview, and reuses the checkout within the session.
+
+For GitHub links, `clean` and `full` read files, directory listings with a README, and issue or pull request discussions via the GitHub API. Only `clone` runs Git.
 
 - PDFs are processed locally. Set `pages` to a range such as `"1-3, 15"` to read selected pages.
-- GitHub repository, directory and file links return a shallow clone path and a preview. If cloning fails, Pi fetches the content via the GitHub API instead. Issues and pull requests return the discussion. Use `raw` to skip GitHub handling.
 - Images and other binaries are saved to disk. Set `refresh: true` to bypass and update the session cache.
 
 `maxChars` limits the combined results of one call. It defaults to 30,000 characters for search and 50,000 for fetch.

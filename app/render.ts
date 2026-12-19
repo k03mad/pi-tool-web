@@ -24,21 +24,20 @@ const join = (parts: unknown[]): string => parts.filter(Boolean).join(' · ');
 const chars = (n: number): string => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
 const seconds = (ms: number): string => `${(ms / 1000).toFixed(ms < 100 ? 2 : 1)}s`;
 
-type CallArgs = Partial<SearchArgs & FetchArgs> & {query?: string; url?: string};
+type CallArgs = Partial<SearchArgs & FetchArgs>;
 
 export const renderCall =
   (searching: boolean): ((args: CallArgs, theme: Theme, context: {expanded: boolean}) => Text) =>
   (args: CallArgs, theme: Theme, context: {expanded: boolean}): Text => {
-    const items = searching ? (args.queries ?? args.query) : (args.urls ?? args.url);
-    const list = Array.isArray(items) ? items : [items];
+    const list = (searching ? args.queries : args.urls) ?? [];
     const name = searching ? 'search' : 'fetch';
 
     const single = searching ? `"${clean(list[0])}"` : shortURL(list[0]);
     const label = list.length > 1 ? `${list.length} ${searching ? 'queries' : 'URLs'}` : single;
 
     const filters = searching
-      ? [args.recency, ...[args.domains ?? []].flat()]
-      : [args.mode !== 'auto' && args.mode, args.pages, args.refresh && 'refresh'];
+      ? [args.recency, ...(args.domains ?? [])]
+      : [args.mode !== 'clean' && args.mode, args.pages, args.refresh && 'refresh'];
 
     const meta = clean(join(filters));
     const prompt = context?.expanded ? label : stripTerminalSequences(truncateToWidth(label, 100));
@@ -79,7 +78,6 @@ const summary = (row: Row, searching: boolean, many: boolean): string => {
 
   return join([
     row.repo || (!many && row.title),
-    row.cloneError && 'GitHub API',
     row.cached ? 'cached' : row.repo && 'cloned',
     row.pages,
     row.chars && `${size} chars`,
@@ -128,10 +126,6 @@ export const renderResult = (
         if (attempt.error) {
           lines.push(theme.fg('warning', clean(`  ${attempt.label}: ${attempt.error}`)));
         }
-      }
-
-      if (row.cloneError) {
-        lines.push(theme.fg('warning', clean(`  git: ${row.cloneError}`)));
       }
 
       if (output) {
