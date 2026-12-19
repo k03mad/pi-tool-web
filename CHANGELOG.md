@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.8]
+
+### Changed
+
+- Pi’s default system prompt now lists `web_search` and `web_fetch` alongside the built-in tools.
+
 ## [0.1.7]
 
 ### Changed

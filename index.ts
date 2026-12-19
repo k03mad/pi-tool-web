@@ -34,6 +34,7 @@ export default function toolWeb(pi: ExtensionAPI): void {
       namespace,
       exposure,
       description: 'Search the web in parallel for cited answers or links with snippets.',
+      promptSnippet: 'Search the web',
       parameters: searchParams,
       prepareArguments: prepareArguments<SearchArgs>('query', 'queries'),
       execute: batch('queries', 3, search, config),
@@ -48,6 +49,7 @@ export default function toolWeb(pi: ExtensionAPI): void {
       exposure,
       description:
         'Read pages, PDFs or text; save binaries. GitHub: shallow clone for repo/tree/blob, threads for issues/PRs.',
+      promptSnippet: 'Read web pages, PDFs and GitHub repositories',
       parameters: fetchParams,
       prepareArguments: prepareArguments<FetchArgs>('url', 'urls'),
       execute: batch('urls', 4, fetchPage, config),
