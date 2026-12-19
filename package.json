@@ -1,6 +1,6 @@
 {
   "name": "@k03mad/pi-tool-web",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Search the web and read pages, PDFs and GitHub repositories in Pi with parallel requests and a per-session cache",
   "keywords": [
     "pi-extension",

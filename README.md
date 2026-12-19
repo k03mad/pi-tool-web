@@ -48,7 +48,7 @@ For each entry in `urls`, `mode` controls how Pi reads web pages:
 - `jina` uses an external service to render JavaScript. Use it only for public, non-sensitive URLs.
 - `clone` creates a shallow checkout for GitHub repository, directory or file links. Pi returns a local path and preview, and reuses the checkout within the session.
 
-For GitHub links, `clean` and `full` read files, directory listings with a README, and issue or pull request discussions via the GitHub API. Only `clone` runs Git.
+For GitHub links, `clean` and `full` read files, directory listings with a README, and issue or pull request discussions via the GitHub API.
 
 - PDFs are processed locally. Set `pages` to a range such as `"1-3, 15"` to read selected pages.
 - Images and other binaries are saved to disk. Set `refresh: true` to bypass and update the session cache.

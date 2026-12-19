@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.2]
+
+### Changed
+
+- Shortened the README guidance on GitHub links and reduced the screenshot size.
+
 ## [0.2.1]
 
 ### Changed
