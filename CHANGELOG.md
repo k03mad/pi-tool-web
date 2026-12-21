@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.3]
+
+### Changed
+
+- Added Samarth Saxena’s copyright notice to the MIT license and clarified the README credit for `pi-lean-webaccess`.
+
 ## [0.2.2]
 
 ### Changed

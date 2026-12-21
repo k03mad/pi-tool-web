@@ -91,4 +91,4 @@ Only `mode: "jina"` sends the URL to Jina Reader. Use it only for public, non-se
 
 ## Acknowledgments
 
-Inspired by [@awesamarth](https://github.com/awesamarth)’s [pi-lean-webaccess](https://github.com/awesamarth/pi-lean-webaccess).
+Based in part on [@awesamarth](https://github.com/awesamarth)’s [pi-lean-webaccess](https://github.com/awesamarth/pi-lean-webaccess).
