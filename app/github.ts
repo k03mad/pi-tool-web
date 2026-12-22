@@ -486,6 +486,7 @@ const thread = async ({slug, kind, number}: Thread, signal: AbortSignal): Promis
   const pr = kind === 'pull';
   const fields = `title,state,author,body,comments${pr ? ',reviews,files' : ''}`;
   let data: ThreadData;
+  let note: string | undefined;
 
   const response = await gh(
     [pr ? 'pr' : 'issue', 'view', number, '-R', slug, '--json', fields],
@@ -509,12 +510,21 @@ const thread = async ({slug, kind, number}: Thread, signal: AbortSignal): Promis
       }
     };
 
+    const pageSize = 100;
     data = await get(`issues/${number}`);
-    data.comments = await get(`issues/${number}/comments?per_page=100`);
+    data.comments = await get(`issues/${number}/comments?per_page=${pageSize}`);
 
     if (pr) {
-      data.reviews = await get(`pulls/${number}/reviews?per_page=100`);
-      data.files = await get(`pulls/${number}/files?per_page=100`);
+      data.reviews = await get(`pulls/${number}/reviews?per_page=${pageSize}`);
+      data.files = await get(`pulls/${number}/files?per_page=${pageSize}`);
+    }
+
+    const limited = (['comments', 'reviews', 'files'] as const).filter(
+      key => data[key]?.length === pageSize,
+    );
+
+    if (limited.length > 0) {
+      note = `GitHub API: ${limited.join(', ')} may be incomplete (first ${pageSize} per list).`;
     }
   } else {
     data = JSON.parse(response);
@@ -547,7 +557,7 @@ const thread = async ({slug, kind, number}: Thread, signal: AbortSignal): Promis
     blocks.push(`Diff: gh pr diff ${number} -R ${slug}`);
   }
 
-  return {title: data.title, text: blocks.join('\n\n')};
+  return {title: data.title, note, text: blocks.join('\n\n')};
 };
 
 export const github = (url: URL, options: Options): Promise<Result> | undefined => {

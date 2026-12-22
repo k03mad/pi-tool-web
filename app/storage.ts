@@ -5,7 +5,7 @@ import paths from 'node:path';
 
 import type {ExtensionContext} from '@earendil-works/pi-coding-agent';
 
-import {missing, type Options} from './types.ts';
+import {ignoreMissing, missing, type Options} from './types.ts';
 
 export const hash = (value: string | Buffer): string => digest('sha256', value, 'hex').slice(0, 20);
 
@@ -194,7 +194,12 @@ export const download = async (
     ];
 
     const name = `${key}-${hash(data)}.${ext}`;
-    const persist = res.ok && cacheable && cacheableURL(final);
+    const noStore = /(?:^|,)\s*no-store\s*(?:,|$)/i.test(res.headers.get('cache-control') ?? '');
+    const persist = res.ok && cacheable && !noStore && cacheableURL(final);
+
+    if (noStore && cacheable && args.refresh) {
+      await unlink(meta).catch(ignoreMissing);
+    }
 
     const file =
       persist || kind !== 'text'

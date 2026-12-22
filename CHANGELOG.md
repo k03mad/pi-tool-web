@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.5]
+
+### Fixed
+
+- `web_fetch` now respects `Cache-Control: no-store` for direct downloads and stops reusing older cached results after a refresh returns that directive.
+- When using the GitHub REST API without `gh`, `web_fetch` now warns if the first 100 comments, reviews or files may not be the full list.
+
 ## [0.2.4]
 
 ### Fixed
