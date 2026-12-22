@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.4]
+
+### Fixed
+
+- Prevented HTML parser errors from printing stack traces over Pi’s terminal interface during `web_fetch`.
+
 ## [0.2.3]
 
 ### Changed

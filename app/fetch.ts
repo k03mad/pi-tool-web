@@ -1,3 +1,5 @@
+import {Worker} from 'node:worker_threads';
+
 import {jina} from './engines/jina.ts';
 import {github} from './github.ts';
 import {download} from './storage.ts';
@@ -27,7 +29,45 @@ const decode = (data: Buffer, type: string): string => {
   }
 };
 
-const htmlPage = async (source: string, origin: string, full: boolean): Promise<Result> => {
+// isolate Defuddle's console output so recoverable errors don't corrupt the terminal
+const fallback = (
+  source: string,
+  base: string,
+  signal: AbortSignal | undefined,
+): Promise<{content: string; title: string} | null> =>
+  new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
+
+    const worker = new Worker(new URL('defuddle.js', import.meta.url), {
+      workerData: {source, base},
+      execArgv: [],
+      stdout: true,
+      stderr: true,
+    });
+
+    worker.stdout.resume();
+    worker.stderr.resume();
+
+    const stop = (): Promise<number> => worker.terminate();
+    const timeout = setTimeout(stop, 10_000);
+
+    signal?.addEventListener('abort', stop, {once: true});
+    worker.once('message', resolve);
+    worker.once('error', reject);
+
+    worker.once('exit', () => {
+      clearTimeout(timeout);
+      signal?.removeEventListener('abort', stop);
+      resolve(null);
+    });
+  });
+
+const htmlPage = async (
+  source: string,
+  origin: string,
+  full: boolean,
+  signal: AbortSignal | undefined,
+): Promise<Result> => {
   const {parseHTML} = await import('linkedom');
   const {default: Turndown} = await import('turndown');
   const doc = parseHTML(source).document;
@@ -59,23 +99,16 @@ const htmlPage = async (source: string, origin: string, full: boolean): Promise<
     const extracted = length(text);
 
     if (text.length < 500 || extracted < visible / 2) {
-      try {
-        const {Defuddle: defuddle} = await import('defuddle/node');
+      const alt = await fallback(source, base, signal).catch(() => null);
+      signal?.throwIfAborted();
 
-        const alt = await defuddle(parseHTML(source).document as unknown as Document, base, {
-          markdown: true,
-          useAsync: false,
-        });
-
-        if (
-          alt.content?.length >= 500 &&
-          (text.length < 500 || length(alt.content) >= 1.5 * extracted)
-        ) {
-          text = alt.content;
-          title ||= alt.title;
-        }
-      } catch {
-        // Keep the first extraction if the fallback cannot parse this page.
+      if (
+        alt &&
+        alt.content.length >= 500 &&
+        (text.length < 500 || length(alt.content) >= 1.5 * extracted)
+      ) {
+        text = alt.content;
+        title ||= alt.title;
       }
     }
   }
@@ -227,7 +260,7 @@ export const fetchPage = async (input: string, options: Options): Promise<Result
   const text = decode(data, type);
 
   if (!raw && type.includes('html')) {
-    return {cached, ...(await htmlPage(text, base, args.mode === 'full'))};
+    return {cached, ...(await htmlPage(text, base, args.mode === 'full', signal))};
   }
 
   const title = text.match(/^#[ \t]+([^\n]{1,250})$/m)?.[1]?.trim();
