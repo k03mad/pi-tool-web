@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.9]
+
+### Changed
+
+- Shortened search queries and URLs now end with a single ellipsis (`…`) in the same color as the text.
+
 ## [0.2.8]
 
 ### Changed

@@ -74,8 +74,21 @@ test('sanitizes and truncates collapsed search prompts', () => {
   const collapsed = {expanded: false};
   const args = {queries: [`\u001B[31mred\u001B[0m\u202E${'x'.repeat(110)}`]};
 
-  assert.match(text(search(args, theme, collapsed)), /^search "red x+\.{3}$/u);
+  assert.equal(text(search(args, theme, collapsed)), `search "red ${'x'.repeat(94)}…`);
   assert.equal(text(search(args, theme, {expanded: true})), `search "red ${'x'.repeat(110)}"`);
+});
+
+test('keeps the ellipsis in the accent color of a shortened URL', t => {
+  t.mock.method(theme, 'fg', (color: string, value: string) =>
+    color === 'accent' ? `[${value}]` : value,
+  );
+
+  const fetch = renderCall(false);
+  const urls = [`https://a.org/${'x'.repeat(120)}`];
+
+  const call = fetch({urls}, theme, {expanded: false});
+
+  assert.equal(text(call), `fetch [a.org/${'x'.repeat(93)}…]`);
 });
 
 test('renders running searches and hides partial output even when expanded', () => {

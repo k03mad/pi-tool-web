@@ -40,7 +40,10 @@ export const renderCall =
       : [args.mode !== 'clean' && args.mode, args.pages, args.refresh && 'refresh'];
 
     const meta = clean(join(filters));
-    const prompt = context.expanded ? label : stripTerminalSequences(truncateToWidth(label, 100));
+
+    const prompt = context.expanded
+      ? label
+      : stripTerminalSequences(truncateToWidth(label, 100, '…'));
 
     const text = `${theme.fg('toolTitle', theme.bold(name))} ${theme.fg(
       'accent',
