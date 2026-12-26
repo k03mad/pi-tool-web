@@ -1,6 +1,6 @@
 {
   "name": "@k03mad/pi-tool-web",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "description": "Search the web and read pages, PDFs and GitHub repositories in Pi with parallel requests and a per-session cache",
   "keywords": [
     "pi-extension",
@@ -42,14 +42,14 @@
     "@earendil-works/pi-ai": "1.12.0",
     "@earendil-works/pi-coding-agent": "1.12.0",
     "@earendil-works/pi-tui": "1.12.0",
-    "@k03mad/oxlint-config": "0.17.0",
+    "@k03mad/oxlint-config": "0.17.1",
     "@tsconfig/strictest": "2.0.9",
     "@types/node": "26.6.12",
     "@types/turndown": "5.0.6",
     "husky": "9.1.7",
-    "oxfmt": "0.83.0",
-    "oxlint": "1.98.0",
-    "typebox": "1.4.10",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
+    "typebox": "1.4.12",
     "typescript": "7.1.2"
   },
   "peerDependencies": {
