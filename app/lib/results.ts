@@ -33,19 +33,17 @@ const cut = (text: string, limit: number): string => {
 };
 
 const format = async (
-  rows: Row[],
-  contents: string[],
+  items: {row: Row; body: string}[],
   {root, signal, args}: Pick<Options<{maxChars?: number}>, 'root' | 'signal' | 'args'>,
   searching: boolean,
 ): Promise<{text: string; output?: string}> => {
   const budget = args.maxChars ?? (searching ? 30_000 : 50_000);
 
-  const blocks = rows.map((row, i) => {
+  const blocks = items.map(({row, body}) => {
     const heading = row.title ? `# ${row.title}\n${row.input}` : `# ${row.input}`;
-    const query = rows.length > 1 ? `## ${row.input}` : '';
+    const query = items.length > 1 ? `## ${row.input}` : '';
     const title = searching ? query : heading;
     const head = [title, row.note].filter(Boolean).join('\n');
-    const body = contents[i] ?? '';
     const prefix = head && body ? `${head}\n\n` : head;
     row.chars = body.length;
     row.shown = body.length;
@@ -84,8 +82,8 @@ const format = async (
       if (limit < 1) {
         const output = await save(path(full), full, signal);
 
-        for (const item of rows) {
-          item.shown = 0;
+        for (const item of items) {
+          item.row.shown = 0;
         }
 
         return {text: `[Full text: ${output}]`.slice(0, budget), output};
@@ -142,7 +140,7 @@ export const batch =
       ms: 0,
     }));
 
-    const contents: string[] = [];
+    const items = rows.map(row => ({row, body: ''}));
     const calls: Usage[] = [];
 
     const searching = key === 'queries';
@@ -156,10 +154,11 @@ export const batch =
       }
     };
 
-    const work = rows.entries();
+    const work = items.values();
 
     const worker = async (): Promise<void> => {
-      for (const [i, row] of work) {
+      for (const item of work) {
+        const {row} = item;
         signal?.throwIfAborted();
         const start = Date.now();
 
@@ -170,7 +169,7 @@ export const batch =
 
         try {
           const {text, usage, ...meta} = await perform(row.input, {...options, update});
-          contents[i] = text;
+          item.body = text;
 
           if (usage) {
             calls.push(usage);
@@ -186,7 +185,7 @@ export const batch =
         } catch (err) {
           signal?.throwIfAborted();
           row.error = message(err).slice(0, 1200);
-          contents[i] = `Error: ${row.error}`;
+          item.body = `Error: ${row.error}`;
         }
 
         row.ms = Date.now() - start;
@@ -197,7 +196,7 @@ export const batch =
 
     await Promise.all(Array.from({length: Math.min(concurrency, rows.length)}, worker));
     signal?.throwIfAborted();
-    const {text, output} = await format(rows, contents, options, searching);
+    const {text, output} = await format(items, options, searching);
 
     return {
       content: [part(text)],

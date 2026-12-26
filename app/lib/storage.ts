@@ -162,7 +162,7 @@ export const download = async (
 
     const final = new URL(res.url || url);
     const type = (res.headers.get('content-type') || '').toLowerCase();
-    const mime = type.split(';')[0]?.trim() ?? '';
+    const mime = type.replace(/;.*/u, '').trim();
     const challenge = res.headers.get('cf-mitigated') === 'challenge';
 
     if (challenge || (!res.ok && mode !== 'raw')) {
