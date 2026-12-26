@@ -23,28 +23,36 @@ const setup = (t: TestContext, providers: Provider[]): Options<SearchArgs> => {
 
 const success = (): Response => Response.json({results: [{url: 'https://docs.org'}]});
 
-test('auto skips unavailable subscriptions, falls back on failure and honors cooldown until an explicit retry succeeds', async t => {
+test('passes include and exclude domains to the first available provider', async t => {
   const opts = setup(t, ['openai', 'tavily', 'exa']);
   process.env['EXA_API_KEY'] = 'test';
   t.mock.timers.enable({apis: ['Date'], now: 1000});
-
-  const takeRequest = respond(
-    t,
-    new Response(null, {status: 429}),
-    success(),
-    success(),
-    success(),
-    success(),
-  );
-
+  const takeRequest = respond(t, success());
   opts.args.domains = ['docs.org', '-blocked.org'];
+
   const first = await search('query', opts);
-  assert.equal(first.provider, 'exa');
-  assert.equal(first.attempts?.[0]?.reason, 429);
+
+  assert.equal(first.provider, 'tavily');
+
   const request = await takeRequest().json();
+
   assert.deepEqual(request.include_domains, ['docs.org']);
   assert.deepEqual(request.exclude_domains, ['blocked.org']);
+});
+
+test('a successful explicit retry clears the automatic cooldown', async t => {
+  const opts = setup(t, ['openai', 'tavily', 'exa']);
+  process.env['EXA_API_KEY'] = 'test';
+  t.mock.timers.enable({apis: ['Date'], now: 1000});
+  respond(t, new Response(null, {status: 429}), success(), success(), success(), success());
+
+  const first = await search('query', opts);
+
+  assert.equal(first.provider, 'exa');
+  assert.equal(first.attempts?.[0]?.reason, 429);
+
   t.mock.timers.tick(1000);
+
   const second = await search('query', opts);
 
   assert.deepEqual(second.attempts?.[0], {
@@ -54,18 +62,32 @@ test('auto skips unavailable subscriptions, falls back on failure and honors coo
   });
 
   opts.args.provider = 'tavily';
+
   const retry = await search('query', opts);
+
   assert.equal(retry.provider, 'tavily');
+
   opts.args.provider = 'auto';
+
   const automatic = await search('query', opts);
+
   assert.deepEqual(automatic.attempts, [{label: 'tavily'}]);
 });
 
-test('refuses disabled providers and reports missing subscriptions', async t => {
+test('reports a missing subscription', async t => {
+  const opts = setup(t, ['openai']);
+
+  respond(t);
+
+  await assert.rejects(search('query', opts), /No supported/u);
+});
+
+test('refuses a disabled provider', async t => {
   const opts = setup(t, ['openai']);
   respond(t);
-  await assert.rejects(search('query', opts), /No supported/u);
+
   opts.args.provider = 'exa';
+
   await assert.rejects(search('query', opts), /Provider disabled/u);
 });
 
@@ -88,10 +110,19 @@ test('an explicit provider never falls back and identifies the selected subscrip
   });
 });
 
-test('reports all failed attempts but propagates cancellation without retrying', async t => {
+test('reports every failed attempt', async t => {
   const opts = setup(t, ['you', 'tinyfish']);
+
   respond(t, new DOMException('Deadline', 'TimeoutError'), new Error('Unavailable'));
+
   await assert.rejects(search('query', opts), {message: 'you: timeout; tinyfish: Unavailable'});
+});
+
+test('propagates cancellation without retrying', async t => {
+  const opts = setup(t, ['you', 'tinyfish']);
+  respond(t);
+
   opts.signal = AbortSignal.abort();
+
   await assert.rejects(search('query', opts), {name: 'AbortError'});
 });

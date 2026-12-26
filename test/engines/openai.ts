@@ -44,11 +44,27 @@ test('selects OAuth chat models by configured family, numeric version and provid
   assert.equal(subscription(registry, ['missing']), undefined);
 });
 
-test('requires a supported model and a signed-in OAuth session', async t => {
+test('requires a supported model', async t => {
   respond(t);
+
   await assert.rejects(openai(query()), /No supported/u);
+});
+
+test('rejects a failed sign-in', async t => {
+  respond(t);
+
   await assert.rejects(openai(options({ok: false})), /sign-in/u);
+});
+
+test('rejects a session without an API key', async t => {
+  respond(t);
+
   await assert.rejects(openai(options({ok: true})), /sign-in/u);
+});
+
+test('requires an OAuth session', async t => {
+  respond(t);
+
   await assert.rejects(openai(options({ok: true, apiKey: 'key'}, false)), /sign-in/u);
 });
 
@@ -99,51 +115,92 @@ test('streams citations, strips tracking, filters domains and preserves counts a
   });
 
   const request = takeRequest();
+
   assert.equal(request.url, 'https://example.org/codex/responses');
   assert.equal(request.headers.get('chatgpt-account-id'), 'account');
   assert.equal(request.headers.get('Authorization'), `Bearer ${apiKey}`);
+
   const body = await request.json();
+
   assert.deepEqual(body.tools, [{type: 'web_search', filters: {allowed_domains: ['docs.org']}}]);
   assert.match(body.instructions, /past day/u);
   assert.match(body.instructions, /Exclude these domains: blocked.docs.org/u);
 });
 
-test('uses the final response when item events are missing and tolerates opaque tokens', async t => {
+test('uses the final response when item events are missing', async t => {
   const output = [
     {...call, action: {sources: [{url: 'https://docs.org'}]}},
     {type: 'message'},
     {type: 'message', content: [{type: 'output_text', text: 'Answer'}]},
   ];
 
-  const takeRequest = respond(t, Response.json({output}), Response.json({response: {output}}));
+  const takeRequest = respond(t, Response.json({output}));
   const baseUrl = 'https://custom.org/codex/responses';
+
   const result = await openai(options({ok: true, apiKey: 'opaque', baseUrl}));
+
   assert.match(result.text, /^Answer/u);
   assert.equal(takeRequest().url, baseUrl);
+});
+
+test('omits Codex headers for the regular Responses API', async t => {
+  const output = [
+    {...call, action: {sources: [{url: 'https://docs.org'}]}},
+    {type: 'message'},
+    {type: 'message', content: [{type: 'output_text', text: 'Answer'}]},
+  ];
+
+  const takeRequest = respond(t, Response.json({response: {output}}));
   const regular = options({ok: true, apiKey: 'other'});
   regular.model = {...model, api: 'openai-responses'} as SearchOptions['model'];
+
   await openai(regular);
+
   assert.equal(takeRequest().headers.get('originator'), null);
 });
 
-test('rejects failed searches, missing citations, rate limits and incomplete streams', async t => {
+test('rejects a failed search call', async t => {
+  const opts = options({ok: true, apiKey: 'test.invalid.token'});
+
+  respond(t, Response.json({output: [{...call, status: 'failed'}]}));
+
+  await assert.rejects(openai(opts), /No search performed/u);
+});
+
+test('rejects a search without citations', async t => {
+  const opts = options({ok: true, apiKey: 'test.invalid.token'});
+
+  respond(t, Response.json({output: [call]}));
+
+  await assert.rejects(openai(opts), /No matching sources/u);
+});
+
+test('propagates a request error', async t => {
+  const opts = options({ok: true, apiKey: 'test.invalid.token'});
+
+  respond(t, Response.json({type: 'error', message: 'Bad request'}));
+
+  await assert.rejects(openai(opts), /Bad request/u);
+});
+
+test('maps a streamed rate limit to HTTP 429', async t => {
   const opts = options({ok: true, apiKey: 'test.invalid.token'});
 
   respond(
     t,
-    Response.json({output: [{...call, status: 'failed'}]}),
-    Response.json({output: [call]}),
-    Response.json({type: 'error', message: 'Bad request'}),
     Response.json({
       type: 'response.failed',
       response: {error: {code: 'rate_limit_exceeded', message: 'Limit'}},
     }),
-    Response.json({type: 'response.incomplete', error: {}}),
   );
 
-  await assert.rejects(openai(opts), /No search performed/u);
-  await assert.rejects(openai(opts), /No matching sources/u);
-  await assert.rejects(openai(opts), /Bad request/u);
   await assert.rejects(openai(opts), {status: 429, message: 'Limit'});
+});
+
+test('rejects an incomplete stream', async t => {
+  const opts = options({ok: true, apiKey: 'test.invalid.token'});
+
+  respond(t, Response.json({type: 'response.incomplete', error: {}}));
+
   await assert.rejects(openai(opts), /response.incomplete/u);
 });

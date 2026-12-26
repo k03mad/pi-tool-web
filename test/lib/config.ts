@@ -19,6 +19,7 @@ const setup = async (t: TestContext): Promise<(config: unknown) => Promise<Setti
 
 test('defaults to the standard provider order without a config file', async t => {
   const load = await setup(t);
+
   const defaults = await settings();
 
   assert.deepEqual(defaults.providers, [
@@ -49,22 +50,34 @@ test('preserves custom provider order and normalizes blocked domains', async t =
   });
 });
 
-test('rejects malformed configuration instead of silently enabling default providers', async t => {
-  const load = await setup(t);
+for (const invalid of [[], false, {'tool-web': []}, {'tool-web': null}, {'tool-web': 'bad'}]) {
+  test(`rejects malformed configuration ${JSON.stringify(invalid)}`, async t => {
+    const load = await setup(t);
 
-  for (const invalid of [[], false, {'tool-web': []}, {'tool-web': null}, {'tool-web': 'bad'}]) {
     await assert.rejects(load(invalid), /Expected an object/u);
-  }
+  });
+}
 
-  for (const providers of ['exa', [], ['unknown'], ['exa', 'exa']]) {
+for (const providers of ['exa', [], ['unknown'], ['exa', 'exa']]) {
+  test(`rejects providers ${JSON.stringify(providers)}`, async t => {
+    const load = await setup(t);
+
     await assert.rejects(load({'tool-web': {providers}}), /Invalid providers/u);
-  }
+  });
+}
 
-  for (const openaiFamilies of ['a', [], [1], ['a-'], ['a', 'a']]) {
+for (const openaiFamilies of ['a', [], [1], ['a-'], ['a', 'a']]) {
+  test(`rejects model families ${JSON.stringify(openaiFamilies)}`, async t => {
+    const load = await setup(t);
+
     await assert.rejects(load({'tool-web': {openaiFamilies}}), /Invalid openaiFamilies/u);
-  }
+  });
+}
 
-  for (const jinaBlockedDomains of ['example.org', [1], ['example.org/path']]) {
+for (const jinaBlockedDomains of ['example.org', [1], ['example.org/path']]) {
+  test(`rejects blocked domains ${JSON.stringify(jinaBlockedDomains)}`, async t => {
+    const load = await setup(t);
+
     await assert.rejects(load({'tool-web': {jinaBlockedDomains}}), /Invalid domains/u);
-  }
-});
+  });
+}

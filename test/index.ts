@@ -50,8 +50,11 @@ const session = async (t: TestContext, active: string[]): Promise<Session> => {
 
 test('registers both web tools directly at session start', async t => {
   const {start, tools, errors} = await session(t, []);
+
   assert.equal(tools.length, 0);
+
   await start();
+
   assert.deepEqual(errors, []);
 
   assert.deepEqual(
@@ -70,6 +73,7 @@ test('registers both web tools directly at session start', async t => {
 
 test('codemode sessions defer both tools', async t => {
   const {start, tools} = await session(t, ['codemode']);
+
   await start();
 
   assert.deepEqual(
@@ -81,7 +85,9 @@ test('codemode sessions defer both tools', async t => {
 test('invalid settings disable registration and explain how to recover', async t => {
   const {start, file, errors, tools} = await session(t, []);
   await writeFile(file, '{');
+
   await start();
+
   assert.deepEqual(tools, []);
   assert.equal(errors.length, 1);
   assert.match(errors.join(''), /^error: .*ext-config\.json.*\/reload/u);

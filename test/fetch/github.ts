@@ -85,33 +85,49 @@ const clone = async (t: TestContext): Promise<Options> => {
   return opts;
 };
 
-test('leaves other sites and unsupported GitHub routes to the normal fetcher', () => {
+for (const suffix of [
+  '',
+  '/org',
+  '/org/+bad',
+  '/+bad/repo',
+  '/settings/profile',
+  '/org/demo/issues',
+  '/org/demo/pull/abc',
+  '/org/demo/releases',
+]) {
+  test(`leaves unsupported GitHub route /${suffix.slice(1)} to the regular fetcher`, () => {
+    const opts = options('');
+
+    assert.equal(github(new URL(`https://github.com${suffix}`), opts), undefined);
+  });
+}
+
+test('leaves unrelated sites to the regular fetcher', () => {
   const opts = options('');
 
-  for (const suffix of [
-    '',
-    '/org',
-    '/org/+bad',
-    '/+bad/repo',
-    '/settings/profile',
-    '/org/demo/issues',
-    '/org/demo/pull/abc',
-    '/org/demo/releases',
-  ]) {
-    assert.equal(github(new URL(`https://github.com${suffix}`), opts), undefined);
-  }
-
   assert.equal(github(new URL('https://other.org/org/demo'), opts), undefined);
-  opts.args.mode = 'clone';
-  assert.throws(() => github(new URL(`${repo}/pull/3`), opts), /Clone mode/u);
+});
 
-  for (const filename of ['a%2F%2Fb', 'a%2F.%2Fb', 'a%2F..%2Fb', 'a%5Cb', '.Git']) {
+test('requires GitHub for clone mode', () => {
+  const opts = options('');
+
+  opts.args.mode = 'clone';
+
+  assert.throws(() => github(new URL(`${repo}/pull/3`), opts), /Clone mode/u);
+});
+
+for (const filename of ['a%2F%2Fb', 'a%2F.%2Fb', 'a%2F..%2Fb', 'a%5Cb', '.Git']) {
+  test(`rejects unsafe GitHub path ${filename}`, () => {
+    const opts = options('');
+
+    opts.args.mode = 'clone';
+
     assert.throws(
       () => github(new URL(`${repo}/blob/main/${filename}`), opts),
       /Invalid GitHub path/u,
     );
-  }
-});
+  });
+}
 
 test('fetches a sorted directory and raw README through gh instead of downloading HTML', async t => {
   const entries = [
@@ -123,7 +139,9 @@ test('fetches a sorted directory and raw README through gh instead of downloadin
   respond(t);
   const opts = options(await temporary(t));
   opts.signal = t.signal;
+
   const page = await fetchPage('https://www.github.com/org/demo.git', opts);
+
   assert.equal(page.title, 'org/demo');
   assert.equal(page.text, '## Files\napp/\nreadme.md\n\n## readme.md\nHello');
 
@@ -136,81 +154,138 @@ test('fetches a sorted directory and raw README through gh instead of downloadin
   ]);
 });
 
-test('handles truncated directories, unavailable README files and non-directory responses', async t => {
+test('reports truncated directories without a README', async t => {
   const entries = Array.from({length: 1000}, (_, i) => ({
     name: i === 0 ? 'README' : `file${i}`,
     type: 'file',
   }));
 
-  commands(t, {out: JSON.stringify(entries)}, notFound, {out: '{}'}, {out: '[]'});
+  commands(t, {out: JSON.stringify(entries)}, notFound);
   const opts = options('');
+
   const result = await read('/tree/main', opts);
+
   assert.match(result.text, /1,000 entries/u);
   assert.match(result.text, /README unavailable/u);
+});
+
+test('rejects non-directory responses', async t => {
+  commands(t, {out: '{}'});
+
+  const opts = options('');
+
   await assert.rejects(read('/tree/main/file', opts), /Expected a GitHub directory/u);
+});
+
+test('shows an empty directory', async t => {
+  commands(t, {out: '[]'});
+  const opts = options('');
+
   const empty = await read('/tree/main/empty', opts);
+
   assert.equal(empty.text, '## Files\n');
 });
 
-test('resolves slash-containing refs by longest match only after 404', async t => {
+test('selects the longest matching slash-containing ref', async t => {
   const heads = [{ref: 'refs/heads/topic/v2'}, {ref: 'refs/heads/topic/v2/docs'}];
-
-  const {calls} = commands(
-    t,
-    notFound,
-    {out: JSON.stringify(heads)},
-    {out: '[]'},
-    {out: 'Hello'},
-    notFound,
-    {out: '[]'},
-    {out: '[]'},
-    notFound,
-    notFound,
-  );
-
+  const {calls} = commands(t, notFound, {out: JSON.stringify(heads)}, {out: '[]'}, {out: 'Hello'});
   const opts = options('');
+
   const result = await read('/blob/topic/v2/docs/a%20b', opts);
+
   assert.equal(result.title, 'org/demo@topic/v2/docs/a b');
   assert.equal(result.text, 'Hello');
   assert.equal(calls[3]?.[2], 'repos/org/demo/contents/a%20b?ref=topic%2Fv2%2Fdocs');
+});
+
+test('reports a missing slash-containing ref', async t => {
+  commands(t, notFound, {out: '[]'}, {out: '[]'});
+
+  const opts = options('');
+
   await assert.rejects(read('/tree/topic/v3', opts), {status: 404});
+});
+
+test('reports a missing blob', async t => {
+  commands(t, notFound);
+
+  const opts = options('');
+
   await assert.rejects(read('/blob/main/file', opts), {status: 404});
+});
+
+test('reports a missing tree', async t => {
+  commands(t, notFound);
+
+  const opts = options('');
+
   await assert.rejects(read('/tree/main', opts), {status: 404});
 });
 
-test('limits blob and command output and does not expose binary contents', async t => {
-  commands(
-    t,
-    {out: 'data\0secret'},
-    {out: 'x'.repeat(10 * 1024 * 1024 + 1)},
-    {out: 'x'.repeat(20 * 1024 * 1024 + 1)},
-  );
+test('hides binary blob contents', async t => {
+  commands(t, {out: 'data\0secret'});
+  const opts = options('');
+
+  const binary = await read('/blob/main/data', opts);
+
+  assert.equal(binary.text, 'Binary file: org/demo@main/data');
+});
+
+test('rejects blobs larger than ten MiB', async t => {
+  commands(t, {out: 'x'.repeat(10 * 1024 * 1024 + 1)});
 
   const opts = options('');
-  const binary = await read('/blob/main/data', opts);
-  assert.equal(binary.text, 'Binary file: org/demo@main/data');
+
   await assert.rejects(read('/blob/main/big', opts), /exceeds 10 MiB/u);
+});
+
+test('rejects excessive command output', async t => {
+  commands(t, {out: 'x'.repeat(20 * 1024 * 1024 + 1)});
+
+  const opts = options('');
+
   await assert.rejects(read('/blob/main/huge', opts), /gh failed/u);
 });
 
-test('uses anonymous API only for missing authentication and sanitizes other gh errors', async t => {
-  commands(
-    t,
-    unauthenticated,
-    {code: 1, err: 'failed: https://test@github.com/org/demo'},
-    {code: 1, err: 'Denied (HTTP 403)'},
-  );
-
+test('uses the anonymous API when gh lacks authentication', async t => {
+  commands(t, unauthenticated);
   const takeRequest = respond(t, new Response('hello'));
   const opts = options('');
+
   const file = await read('/blob/main/file', opts);
+
   assert.equal(file.text, 'hello');
   assert.equal(takeRequest().url, 'https://api.github.com/repos/org/demo/contents/file?ref=main');
+});
+
+test('redacts credentials from gh failures', async t => {
+  commands(t, {code: 1, err: 'failed: https://test@github.com/org/demo'});
+  respond(t);
+
+  const opts = options('');
+
   await assert.rejects(read('', opts), {message: 'failed: https://github.com/org/demo'});
+});
+
+test('does not retry a forbidden request anonymously', async t => {
+  commands(t, {code: 1, err: 'Denied (HTTP 403)'});
+  respond(t);
+
+  const opts = options('');
+
   await assert.rejects(read('/blob/topic/v2/file', opts), {status: 403});
 });
 
-test('renders CLI issues and PRs with reviews and comments sorted together', async t => {
+test('renders a closed CLI issue', async t => {
+  commands(t, {out: JSON.stringify({state: 'CLOSED'})});
+  const opts = options('');
+
+  const issue = await read('/issues/1', opts);
+
+  assert.equal(issue.text, '**Issue #1** · CLOSED · @?\n\n(no description)');
+});
+
+test('orders CLI reviews alongside comments', async t => {
   const pr = {
     state: 'OPEN',
     title: 'Changes',
@@ -221,20 +296,20 @@ test('renders CLI issues and PRs with reviews and comments sorted together', asy
     reviews: [{submittedAt: '2025-03-01', state: 'APPROVED', body: 'Earlier'}],
   };
 
-  const {calls} = commands(t, {out: JSON.stringify({state: 'CLOSED'})}, {out: JSON.stringify(pr)});
+  const {calls} = commands(t, {out: JSON.stringify(pr)});
   const opts = options('');
-  const issue = await read('/issues/1', opts);
-  assert.equal(issue.text, '**Issue #1** · CLOSED · @?\n\n(no description)');
+
   const result = await read('/pull/2', opts);
-  assert.equal(calls[1]?.[1], 'pr');
+
+  assert.equal(calls[0]?.[1], 'pr');
   assert.match(result.text, /@bob/u);
   assert.match(result.text, /app\.ts \(\+2 −1\)/u);
   assert.ok(result.text.indexOf('Earlier') < result.text.indexOf('Later'));
   assert.ok(result.text.includes('Diff: gh pr diff 2 -R org/demo'));
 });
 
-test('anonymous threads distinguish incomplete lists, server failures and network errors', async t => {
-  commands(t, unauthenticated, unauthenticated, unauthenticated, unauthenticated);
+test('flags incomplete review lists in anonymous pull requests', async t => {
+  commands(t, unauthenticated);
   const data = {title: 'Fix', state: 'open', user: {login: 'alice'}};
   const comments = Array.from({length: 100}, () => ({created_at: '2025-02-02'}));
 
@@ -244,20 +319,43 @@ test('anonymous threads distinguish incomplete lists, server failures and networ
     Response.json(comments),
     Response.json([{submitted_at: '2025-02-01'}, {}]),
     Response.json([{filename: 'file', additions: 1, deletions: 0}]),
-    Response.json(data),
-    Response.json([]),
-    new Response(null, {status: 404}),
-    new Error('Offline'),
   );
 
   const opts = options('');
+
   const pr = await read('/pull/1', opts);
+
   assert.match(pr.text, /@alice/u);
   assert.match(pr.text, /file \(\+1 −0\)/u);
   assert.match(pr.note ?? '', /comments may be incomplete/u);
+});
+
+test('omits warnings for a complete anonymous issue', async t => {
+  commands(t, unauthenticated);
+  const data = {title: 'Fix', state: 'open', user: {login: 'alice'}};
+  respond(t, Response.json(data), Response.json([]));
+  const opts = options('');
+
   const issue = await read('/issues/2', opts);
+
   assert.equal(issue.note, undefined);
+});
+
+test('reports the anonymous GitHub status', async t => {
+  commands(t, unauthenticated);
+  respond(t, new Response(null, {status: 404}));
+
+  const opts = options('');
+
   await assert.rejects(read('/issues/3', opts), /GitHub HTTP 404/u);
+});
+
+test('propagates network errors from anonymous requests', async t => {
+  commands(t, unauthenticated);
+  respond(t, new Error('Offline'));
+
+  const opts = options('');
+
   await assert.rejects(read('/issues/4', opts), /Offline/u);
 });
 
@@ -271,7 +369,9 @@ test('cancels the command group and does not fall back to HTTP on abort', async 
   commands(t, {abort, pid: 123});
   respond(t);
   const opts = options('');
+
   opts.signal = abort.signal;
+
   await assert.rejects(read('/issues/1', opts), {name: 'AbortError'});
   assert.deepEqual(kill.mock.calls[0]?.arguments, [-123, 'SIGKILL']);
 });
@@ -297,47 +397,113 @@ test('clones once, reports progress, reuses the checkout and refreshes without o
   ].join('\n');
 
   const {calls} = commands(t, refs, {err: progress}, refs, {});
+
   const first = await read('', opts);
+
   assert.equal(first.repo, 'org/demo@main');
   assert.ok(first.file);
   assert.equal(first.cached, false);
   assert.ok(updates.some(s => s.includes('counting objects 10%')));
   assert.ok(!updates.some(s => s.includes('12%')));
   assert.ok(updates.some(s => s.includes('receiving objects 90% · 2.0 MiB · 1.0 MiB/s')));
+
   const dir = first.file;
   await mkdir(path.join(dir, '.git'));
   await mkdir(path.join(dir, 'src'));
   await writeFile(path.join(dir, 'README.md'), 'Guide');
+
   const cached = await read('', opts);
+
   assert.equal(cached.cached, true);
   assert.equal(cached.text, '## Files\nREADME.md\nsrc/\n\n## README.md\nGuide');
   assert.equal(calls.length, 2);
+
   opts.args.refresh = true;
+
   const fresh = await read('', opts);
+
   assert.notEqual(fresh.file, dir);
   assert.equal(await readFile(path.join(dir, 'README.md'), 'utf8'), 'Guide');
 });
 
-test('reads text files and reports binary, oversized and non-regular entries without reading their content', async t => {
+test('reads a text file from a named checkout', async t => {
   const opts = await clone(t);
   commands(t, refs, {});
+
   const checkout = await read('/tree/topic/v2', opts);
+
   assert.equal(checkout.repo, 'org/demo@topic/v2');
+
   const dir = checkout.file;
+
   assert.ok(dir);
+
   await mkdir(path.join(dir, '.git'));
   await writeFile(path.join(dir, 'text'), 'Content');
+
+  const file = await read('/blob/topic/v2/text', opts);
+
+  assert.equal(file.text, 'Content');
+});
+
+test('skips binary checkout contents', async t => {
+  const opts = await clone(t);
+  commands(t, refs, {});
+
+  const checkout = await read('/tree/topic/v2', opts);
+
+  assert.equal(checkout.repo, 'org/demo@topic/v2');
+
+  const dir = checkout.file;
+
+  assert.ok(dir);
+
+  await mkdir(path.join(dir, '.git'));
   await writeFile(path.join(dir, 'data'), 'x\0y');
+
+  const binary = await read('/blob/topic/v2/data', opts);
+
+  assert.match(binary.text, /^Binary file:/u);
+});
+
+test('omits oversized README contents from directory listings', async t => {
+  const opts = await clone(t);
+  commands(t, refs, {});
+
+  const checkout = await read('/tree/topic/v2', opts);
+
+  assert.equal(checkout.repo, 'org/demo@topic/v2');
+
+  const dir = checkout.file;
+
+  assert.ok(dir);
+
+  await mkdir(path.join(dir, '.git'));
   await writeFile(path.join(dir, 'README'), '');
   await truncate(path.join(dir, 'README'), 10 * 1024 * 1024 + 1);
-  const file = await read('/blob/topic/v2/text', opts);
-  assert.equal(file.text, 'Content');
-  const binary = await read('/blob/topic/v2/data', opts);
-  assert.match(binary.text, /^Binary file:/u);
+
   const large = await read('/blob/topic/v2/README', opts);
+
   assert.match(large.text, /^Large file:/u);
+
   const root = await read('/tree/topic/v2', opts);
+
   assert.doesNotMatch(root.text, /## README/u);
+});
+
+test('refuses to open a pipe in a checkout', async t => {
+  const opts = await clone(t);
+  commands(t, refs, {});
+
+  const checkout = await read('/tree/topic/v2', opts);
+
+  assert.equal(checkout.repo, 'org/demo@topic/v2');
+
+  const dir = checkout.file;
+
+  assert.ok(dir);
+
+  await mkdir(path.join(dir, '.git'));
 
   await new Promise<true>((resolve, reject) => {
     children.execFile('mkfifo', [path.join(dir, 'pipe')], err => {
@@ -352,27 +518,35 @@ test('reads text files and reports binary, oversized and non-regular entries wit
   await assert.rejects(read('/blob/topic/v2/pipe', opts), /Not a regular file/u);
 });
 
-test('rejects symlinks outside the checkout and into its Git metadata', async t => {
-  const opts = await clone(t);
-  commands(t, refs, {});
-  const {file} = await read('', opts);
-  assert.ok(file);
-  await mkdir(path.join(file, '.git'));
-  await symlink(await temporary(t), path.join(file, 'outside'));
-  await symlink('.git', path.join(file, 'metadata'));
+for (const name of ['outside', 'metadata']) {
+  test(`rejects a checkout symlink to ${name}`, async t => {
+    const opts = await clone(t);
+    commands(t, refs, {});
 
-  for (const name of ['outside', 'metadata']) {
+    const {file} = await read('', opts);
+
+    assert.ok(file);
+
+    await mkdir(path.join(file, '.git'));
+    await symlink(await temporary(t), path.join(file, 'outside'));
+
+    await symlink('.git', path.join(file, 'metadata'));
+
     await assert.rejects(read(`/blob/main/${name}`, opts), /Path outside checkout/u);
-  }
-});
+  });
+}
 
 test('fetches an explicit commit shallowly and checks out detached HEAD', async t => {
   const opts = await clone(t);
   const {calls, directories} = commands(t, refs, {}, {}, {}, {});
   const sha = 'a'.repeat(40);
+
   const checkout = await read(`/tree/${sha}`, opts);
+
   assert.equal(checkout.repo, `org/demo@${sha}`);
+
   const dir = checkout.file;
+
   assert.ok(dir);
   assert.deepEqual(directories, [path.dirname(dir), dir, dir, dir, dir]);
 
@@ -385,11 +559,27 @@ test('fetches an explicit commit shallowly and checks out detached HEAD', async 
   assert.deepEqual(calls[4]?.slice(-2), ['--detach', 'FETCH_HEAD']);
 });
 
-test('rejects missing and option-like refs and removes failed checkouts', async t => {
+test('refuses a missing default ref', async t => {
   const opts = await clone(t);
-  commands(t, {}, {code: 1, err: 'Clone failed'});
+
+  commands(t, {});
+
   await assert.rejects(read('', opts), /Invalid or missing/u);
+});
+
+test('refuses option-like refs', async t => {
+  const opts = await clone(t);
+
+  commands(t, {});
+
   await assert.rejects(read('/tree/-bad', opts), /Invalid or missing/u);
+});
+
+test('removes a failed checkout', async t => {
+  const opts = await clone(t);
+
+  commands(t, {}, {code: 1, err: 'Clone failed'});
+
   await assert.rejects(read('/tree/topic', opts), /Clone failed/u);
   assert.deepEqual(await readdir(path.join(opts.root, 'repos/org')), ['.demo.refs.json']);
 });
@@ -412,14 +602,22 @@ test('preserves the git error if removing a partial checkout also fails', async 
 test('replaces stale or invalid checkout pointers rather than trusting their paths', async t => {
   const opts = await clone(t);
   commands(t, refs, {}, {}, {}, {}, {});
+
   const first = await read('', opts);
+
   assert.ok(first.file);
+
   const parent = path.dirname(first.file);
   await rm(first.file, {recursive: true});
+
   const second = await read('', opts);
+
   assert.equal(second.cached, false);
+
   const files = await readdir(parent);
+
   const pointer = files.find(name => name.startsWith('.demo@'));
+
   assert.ok(pointer);
   assert.ok(second.file);
 

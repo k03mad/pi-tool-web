@@ -4,13 +4,21 @@ import {test} from 'node:test';
 import {tinyfish} from '../../app/engines/tinyfish.ts';
 import {mcpText, query, respond} from '../helpers.ts';
 
-test('TinyFish passes comma-separated domains and converts recency to minutes', async t => {
+test('TinyFish supports keyless search', async t => {
   t.mock.property(process, 'env', {});
   const data = JSON.stringify({results: [{url: 'https://example.org/', snippet: 'Found'}]});
-  const takeRequest = respond(t, mcpText(data), mcpText(data));
+  const takeRequest = respond(t, mcpText(data));
+
   const result = await tinyfish(query());
+
   assert.match(result.text, /Found/u);
   assert.equal(takeRequest().headers.get('X-TinyFish-Access-Mode'), 'keyless');
+});
+
+test('TinyFish encodes authenticated domain and recency filters', async t => {
+  t.mock.property(process, 'env', {});
+  const data = JSON.stringify({results: [{url: 'https://example.org/', snippet: 'Found'}]});
+  const takeRequest = respond(t, mcpText(data));
   process.env['TINYFISH_API_KEY'] = 'test';
 
   await tinyfish(
@@ -18,7 +26,9 @@ test('TinyFish passes comma-separated domains and converts recency to minutes', 
   );
 
   const request = takeRequest();
+
   assert.equal(request.headers.get('X-API-Key'), 'test');
+
   const body = await request.json();
 
   assert.deepEqual(body.params.arguments, {

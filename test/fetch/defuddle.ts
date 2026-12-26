@@ -16,7 +16,9 @@ test('extracts the title and Markdown in an isolated worker', async () => {
 
   worker.stdout.resume();
   worker.stderr.resume();
+
   const [[message], [code]] = await Promise.all([once(worker, 'message'), once(worker, 'exit')]);
+
   assert.equal(code, 0);
   assert.deepEqual(message, {title: 'Article', content: 'Local **text**'});
 });

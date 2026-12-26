@@ -16,7 +16,9 @@ test('Exa uses the API key and a UTC publication cutoff when available', async t
   );
 
   assert.match(result.text, /a … b/u);
+
   const request = takeRequest();
+
   assert.equal(request.headers.get('x-api-key'), 'test');
 
   assert.deepEqual(await request.json(), {
@@ -42,6 +44,7 @@ test('advanced keyless search falls back to domain-filtered sections on unsuppor
   );
 
   const first = await exa(query());
+
   assert.equal(first.count, 1);
   assert.match(takeRequest().url, /web_search_advanced_exa/u);
 
@@ -51,39 +54,52 @@ test('advanced keyless search falls back to domain-filtered sections on unsuppor
 
   assert.equal(second.text.trim(), 'Title: A\nURL: https://example.org/a');
   assert.match(takeRequest().url, /web_search_advanced_exa/u);
+
   const body = await takeRequest().json();
+
   assert.equal(body.params.name, 'web_search_exa');
   assert.equal(body.params.arguments.query, 'example site:example.org -site:other.org past day');
 });
 
-test('unstructured fallback text is only returned without domain restrictions', async t => {
+test('accepts plain links without domain restrictions', async t => {
   t.mock.property(process, 'env', {});
   const unsupported = new Error('Unsupported');
 
-  respond(
-    t,
-    unsupported,
-    mcpText('URL: https://example.org/'),
-    unsupported,
-    mcpText('plain'),
-    unsupported,
-    mcpText('Title: A\nURL: https://other.org'),
-  );
+  respond(t, unsupported, mcpText('URL: https://example.org/'));
 
   assert.deepEqual(await exa(query()), {text: 'URL: https://example.org/', count: 1});
+});
+
+test('requires a source URL when excluding domains', async t => {
+  t.mock.property(process, 'env', {});
+  const unsupported = new Error('Unsupported');
+
+  respond(t, unsupported, mcpText('plain'));
+
   await assert.rejects(exa(query({exclude: ['other.org']})), /No matching results/u);
+});
+
+test('rejects sources outside the included domains', async t => {
+  t.mock.property(process, 'env', {});
+  const unsupported = new Error('Unsupported');
+
+  respond(t, unsupported, mcpText('Title: A\nURL: https://other.org'));
+
   await assert.rejects(exa(query({include: ['example.org']})), /No matching results/u);
 });
 
-test('Exa does not retry quota or transient errors through the other tool', async t => {
+test('does not retry quota failures through the other tool', async t => {
   t.mock.property(process, 'env', {});
 
-  respond(
-    t,
-    new Response(null, {status: 429, headers: {'Retry-After': '0'}}),
-    new Response(null, {status: 503}),
-  );
+  respond(t, new Response(null, {status: 429, headers: {'Retry-After': '0'}}));
 
   await assert.rejects(exa(query()), {status: 429});
+});
+
+test('does not retry a transient failure through the other tool', async t => {
+  t.mock.property(process, 'env', {});
+
+  respond(t, new Response(null, {status: 503}));
+
   await assert.rejects(exa(query()), {status: 503});
 });

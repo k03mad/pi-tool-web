@@ -37,28 +37,43 @@ const result = (details: Details, expanded = false, isPartial = false): string =
     ),
   );
 
-test('formats call labels and filters, sanitizes control sequences and truncates collapsed prompts', () => {
+test('labels search calls with their filters', () => {
   const search = renderCall(true);
-  const fetch = renderCall(false);
   const collapsed = {expanded: false};
+
   assert.equal(text(search({}, theme, collapsed)), 'search ""');
 
   assert.equal(
     text(search({queries: ['a', 'b'], recency: 'day', domains: ['a.org']}, theme, collapsed)),
     'search 2 queries  day · a.org',
   );
+});
+
+test('shows the host for a single fetch', () => {
+  const fetch = renderCall(false);
+  const collapsed = {expanded: false};
 
   assert.equal(
     text(fetch({urls: ['https://a.org'], mode: 'clean'}, theme, collapsed)),
     'fetch a.org',
   );
+});
+
+test('labels a batch with the selected fetch options', () => {
+  const fetch = renderCall(false);
+  const collapsed = {expanded: false};
 
   assert.equal(
     text(fetch({urls: ['a', 'b'], mode: 'raw', pages: '1', refresh: true}, theme, collapsed)),
     'fetch 2 URLs  raw · 1 · refresh',
   );
+});
 
+test('sanitizes and truncates collapsed search prompts', () => {
+  const search = renderCall(true);
+  const collapsed = {expanded: false};
   const args = {queries: [`\u001B[31mred\u001B[0m\u202E${'x'.repeat(110)}`]};
+
   assert.match(text(search(args, theme, collapsed)), /^search "red x+\.{3}$/u);
   assert.equal(text(search(args, theme, {expanded: true})), `search "red ${'x'.repeat(110)}"`);
 });
@@ -72,18 +87,26 @@ test('renders running searches and hides partial output even when expanded', () 
   assert.equal(result({rows, searching: true}, true, true), '… "a"  queued…\n  … "b"  exa…');
 });
 
-test('shows provider failures and source counts, with details only when expanded', () => {
+test('shows provider failures only in expanded details', () => {
   const attempts = [{label: 'exa', reason: 429, error: 'slow down'}, {label: 'openai'}];
   const rows = [row({provider: 'openai', attempts, count: 1, output: 'file', ms: 1200})];
   const details = {rows, searching: true};
+
   const summary = '✓ exa (429) → openai · 1 source · truncated · 1.2s';
+
   assert.equal(result(details), summary);
   assert.equal(result(details, true), `${summary}\n  exa: slow down\n\nfirst\nsecond`);
+});
+
+test('counts search results without provider details', () => {
   assert.equal(result({rows: [row({count: 2})], searching: true}), '✓ 2 results · 0.01s');
+});
+
+test('shows the failure instead of a source count', () => {
   assert.match(result({rows: [row({error: 'offline'})], searching: true}), /✗ offline/u);
 });
 
-test('summarizes downloads, cache hits, cloned repos, errors and saved batches', () => {
+test('summarizes a mixed batch of downloads', () => {
   const rows = [
     row({input: 'one', status: 'downloading'}),
     row({input: 'two', error: 'bad'}),
@@ -92,13 +115,16 @@ test('summarizes downloads, cache hits, cloned repos, errors and saved batches',
   ];
 
   const output = result({rows, searching: false, output: 'batch.md'}, true);
+
   assert.ok(output.includes('… one  downloading…'));
   assert.ok(output.includes('✗ two  bad'));
   assert.match(output, /cached · 2\/4 pages · 40 \/ 2.0k chars/u);
   assert.match(output, /org\/repo · cloned/u);
   assert.match(output, /Full output saved/u);
   assert.match(output, /pdf · file.pdf/u);
+});
 
+test('shows the character count for an inline page', () => {
   assert.equal(
     result({rows: [row({title: 'Page', chars: 50, shown: 50})], searching: false}),
     '✓ Page · 50 chars · 0.01s',
@@ -114,6 +140,7 @@ test('shows Pi execution errors with empty details before any web results exist'
   };
 
   const fg = t.mock.method(theme, 'fg');
+
   assert.equal(text(renderResult(error, opts, theme, {isError: true})), 'Operation aborted');
   assert.deepEqual(fg.mock.calls[0]?.arguments, ['error', 'Operation aborted']);
 });

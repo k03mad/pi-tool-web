@@ -29,44 +29,67 @@ const setup = async (t: TestContext, addresses: string[] = ['93.184.216.34']): P
   return options(await temporary(t));
 };
 
-test('rejects credentials, sensitive parameters and non-public domains before forwarding', async t => {
-  const opts = await setup(t);
-  respond(t);
-  opts.settings.jinaBlockedDomains = ['blocked.org'];
+for (const input of [
+  'https://user@example.org',
+  'https://:password@example.org',
+  'https://example.org/?token=test',
+]) {
+  test(`rejects credentials in ${input}`, async t => {
+    const opts = await setup(t);
 
-  for (const input of [
-    'https://user@example.org',
-    'https://:password@example.org',
-    'https://example.org/?token=test',
-  ]) {
+    respond(t);
+
     await assert.rejects(jina(new URL(input), opts), /credentials/u);
-  }
+  });
+}
 
-  for (const host of [
-    'localhost',
-    'service',
-    'project.internal',
-    'blocked.org',
-    'docs.blocked.org.',
-  ]) {
+for (const host of [
+  'localhost',
+  'service',
+  'project.internal',
+  'blocked.org',
+  'docs.blocked.org.',
+]) {
+  test(`blocks forwarding to ${host}`, async t => {
+    const opts = await setup(t);
+
+    respond(t);
+
+    opts.settings.jinaBlockedDomains = ['blocked.org'];
+
     await assert.rejects(jina(new URL(`https://${host}`), opts), /public URL/u);
-  }
+  });
+}
+
+test('rejects page selection in Reader mode', async t => {
+  const opts = await setup(t);
+
+  respond(t);
 
   opts.args.pages = '1';
+
   await assert.rejects(jina(url, opts), /PDF pages/u);
 });
 
-test('requires every DNS result to be public', async t => {
+test('requires at least one DNS result', async t => {
   const addresses: string[] = [];
   const opts = await setup(t, addresses);
-  respond(t);
-  await assert.rejects(jina(url, opts), /public address/u);
 
-  for (const ip of ['127.0.0.1', '::1', '2001:db8::1']) {
+  respond(t);
+
+  await assert.rejects(jina(url, opts), /public address/u);
+});
+
+for (const ip of ['127.0.0.1', '::1', '2001:db8::1']) {
+  test(`rejects a mixed DNS response containing ${ip}`, async t => {
+    const addresses: string[] = [];
+    const opts = await setup(t, addresses);
+    respond(t);
+
     addresses.splice(0, addresses.length, '93.184.216.34', ip);
     await assert.rejects(jina(url, opts), /public address/u);
-  }
-});
+  });
+}
 
 test('reuses the session cache and explicitly refreshes both caches with authentication', async t => {
   const opts = await setup(t, ['2606:4700:4700::1111']);
@@ -79,16 +102,23 @@ test('reuses the session cache and explicitly refreshes both caches with authent
   );
 
   assert.deepEqual(await jina(url, opts), page);
+
   const request = takeRequest();
+
   assert.equal(request.url, `https://r.jina.ai/${url.href}`);
   assert.equal(request.headers.get('Authorization'), null);
   assert.equal(request.headers.get('DNT'), '1');
   assert.deepEqual(await jina(url, opts), {...page, cached: true});
+
   opts.args.refresh = true;
   process.env['JINA_API_KEY'] = 'test';
+
   const fresh = await jina(url, opts);
+
   assert.equal(fresh.text, 'Fresh');
+
   const refresh = takeRequest();
+
   assert.equal(refresh.headers.get('Authorization'), 'Bearer test');
   assert.equal(refresh.headers.get('X-No-Cache'), 'true');
 });
@@ -98,7 +128,9 @@ test('does not cache live discussions or send a cancelled request', async t => {
   const issue = new URL('https://github.com/org/repo/issues/1');
   respond(t, Response.json({code: 200, data: {content: 'Issue'}}));
   await jina(issue, opts);
+
   opts.signal = AbortSignal.abort();
+
   await assert.rejects(jina(issue, opts), {name: 'AbortError'});
 });
 
@@ -106,7 +138,9 @@ test('distinguishes malformed cache entries from disk failures', async t => {
   const opts = await setup(t);
   const file = path.join(opts.root, 'pages', `jina-${hash(url.href)}.json`);
   await mkdir(file, {recursive: true});
+
   respond(t, Response.json({code: 200, data: {content: 'Recovered'}}));
+
   await assert.rejects(jina(url, opts), {code: 'EISDIR'});
 
   await writeFile(
@@ -115,27 +149,56 @@ test('distinguishes malformed cache entries from disk failures', async t => {
   );
 
   const result = await jina(new URL('https://example.org/new'), opts);
+
   assert.equal(result.text, 'Recovered');
 });
 
-test('reports missing and invalid credentials and rejects empty Reader responses', async t => {
+test('explains how to set a missing Reader key', async t => {
   const opts = await setup(t);
 
-  respond(
-    t,
-    new Response(null, {status: 401}),
-    new Response(null, {status: 401}),
-    new Response(null, {status: 503}),
-    Response.json({code: 400, message: 'Bad URL'}),
-    Response.json({code: 200}),
-    Response.json({code: 200, data: {content: '  '}}),
-  );
+  respond(t, new Response(null, {status: 401}));
 
   await assert.rejects(jina(url, opts), /Set JINA_API_KEY/u);
+});
+
+test('explains how to fix an invalid Reader key', async t => {
+  const opts = await setup(t);
+
+  respond(t, new Response(null, {status: 401}));
+
   process.env['JINA_API_KEY'] = 'invalid';
+
   await assert.rejects(jina(url, opts), /Check JINA_API_KEY/u);
+});
+
+test('preserves upstream server errors', async t => {
+  const opts = await setup(t);
+
+  respond(t, new Response(null, {status: 503}));
+
   await assert.rejects(jina(url, opts), {status: 503});
+});
+
+test('reports the Reader error message', async t => {
+  const opts = await setup(t);
+
+  respond(t, Response.json({code: 400, message: 'Bad URL'}));
+
   await assert.rejects(jina(url, opts), /Bad URL/u);
+});
+
+test('rejects a missing Reader payload', async t => {
+  const opts = await setup(t);
+
+  respond(t, Response.json({code: 200}));
+
   await assert.rejects(jina(url, opts), /no content/u);
+});
+
+test('rejects blank Reader content', async t => {
+  const opts = await setup(t);
+
+  respond(t, Response.json({code: 200, data: {content: '  '}}));
+
   await assert.rejects(jina(url, opts), /no content/u);
 });

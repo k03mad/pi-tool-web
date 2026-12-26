@@ -64,8 +64,11 @@ test('deduplicates queries, bounds parallelism and returns input order despite o
   );
 
   assert.deepEqual(started, ['one', 'two']);
+
   second.resolve({text: 'second', usage: {output_tokens: 4}});
+
   const result = await pending;
+
   assert.deepEqual(started, ['one', 'two', 'three']);
   assert.equal(result.isError, false);
 
@@ -84,7 +87,9 @@ test('deduplicates queries, bounds parallelism and returns input order despite o
 
 test('marks total failure and limits error messages', async t => {
   const run = batch('urls', 1, () => Promise.reject(new Error('x'.repeat(1500))), settings);
+
   const result = await run('id', {urls: ['url']}, t.signal, undefined, ctx);
+
   assert.ok(result.isError);
   assert.equal(result.details.rows[0]?.error?.length, 1200);
   assert.equal(result.usage, undefined);
@@ -105,7 +110,9 @@ test('does not deliver stale updates or convert a cancellation into a result', a
   );
 
   const onUpdate = t.mock.fn();
+
   const pending = run('id', {urls: ['url']}, controller.signal, onUpdate, ctx);
+
   await assert.rejects(pending, {name: 'AbortError'});
   assert.equal(onUpdate.mock.callCount(), 0);
 });
@@ -121,6 +128,7 @@ test('normalizes titles and formats notes for downloads without inline content',
   );
 
   const result = await run('id', {urls: ['url']}, t.signal, update => updates.push(update), ctx);
+
   assert.equal(content(result), '# A file\nurl\nSaved');
   assert.equal(content(updates[0] as AgentToolResult<Details>), 'Fetching…');
 });
@@ -145,6 +153,7 @@ test('preserves short pages and saves the full text of longer pages', async t =>
   );
 
   const [large, small] = result.details.rows;
+
   assert.ok(large?.output);
   assert.equal(await readFile(large.output, 'utf8'), long);
   assert.equal(small?.shown, 5);
@@ -159,7 +168,9 @@ test('saves one complete batch when the individual file links cannot fit', async
   const text = 'result'.repeat(100);
   const run = batch('queries', 2, () => Promise.resolve({text}), settings);
   const result = await run('id', {queries, maxChars: 256}, t.signal, undefined, ctx);
+
   const {output, rows} = result.details;
+
   assert.ok(output);
 
   assert.equal(
@@ -171,18 +182,18 @@ test('saves one complete batch when the individual file links cannot fit', async
   assert.ok(content(result).length <= 256);
 });
 
-test('prefers a nearby newline and never splits a surrogate pair at a hard cut', async t => {
-  const root = await isolate(t);
-  const limit = 400;
-  const file = path.join(root, 'tool-web', 'pages', `search-${'0'.repeat(20)}.md`);
-  const maxChars = limit + `\n\n[Showing 1000 of 1000 chars. Full text: ${file}]`.length;
-  const run = batch('queries', 1, text => Promise.resolve({text}), settings);
+for (const [prefix, shown] of [
+  [`${'a'.repeat(350)}\n`, 350],
+  [`${'b'.repeat(399)}🎉`, 399],
+  ['c', 400],
+] as const) {
+  test(`cuts output at ${shown} characters without splitting Unicode`, async t => {
+    const root = await isolate(t);
+    const limit = 400;
+    const file = path.join(root, 'tool-web', 'pages', `search-${'0'.repeat(20)}.md`);
+    const maxChars = limit + `\n\n[Showing 1000 of 1000 chars. Full text: ${file}]`.length;
+    const run = batch('queries', 1, text => Promise.resolve({text}), settings);
 
-  for (const [prefix, shown] of [
-    [`${'a'.repeat(350)}\n`, 350],
-    [`${'b'.repeat(399)}🎉`, 399],
-    ['c', 400],
-  ] as const) {
     const result = await run(
       'id',
       {queries: [prefix.padEnd(1000, 'x')], maxChars},
@@ -193,5 +204,5 @@ test('prefers a nearby newline and never splits a surrogate pair at a hard cut',
 
     assert.equal(result.details.rows[0]?.shown, shown);
     assert.ok(content(result).isWellFormed());
-  }
-});
+  });
+}

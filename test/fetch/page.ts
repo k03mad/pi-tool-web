@@ -16,7 +16,33 @@ const url = 'https://example.org/article';
 const html = (source: string): Response =>
   new Response(source, {headers: {'Content-Type': 'text/html'}});
 
-test('rejects unsupported URLs, delegates GitHub and Jina modes and bypasses them for raw text', async t => {
+test('rejects file URLs', async t => {
+  const opts = options(await temporary(t));
+
+  respond(t);
+
+  await assert.rejects(fetchPage('file:///tmp/file', opts), /HTTP/u);
+});
+
+test('restricts clone mode to GitHub', async t => {
+  const opts = options(await temporary(t));
+  respond(t);
+
+  opts.args.mode = 'clone';
+
+  await assert.rejects(fetchPage(url, opts), /Clone mode/u);
+});
+
+test('applies public URL checks in Jina mode', async t => {
+  const opts = options(await temporary(t));
+  respond(t);
+
+  opts.args.mode = 'jina';
+
+  await assert.rejects(fetchPage('https://localhost/', opts), /public URL/u);
+});
+
+test('bypasses GitHub processing for raw responses', async t => {
   const opts = options(await temporary(t));
   const repo = 'https://github.com/org/repo';
 
@@ -25,43 +51,58 @@ test('rejects unsupported URLs, delegates GitHub and Jina modes and bypasses the
     new Response('<html>raw</html>', {status: 404, headers: {'Content-Type': 'text/html'}}),
   );
 
-  await assert.rejects(fetchPage('file:///tmp/file', opts), /HTTP/u);
-  opts.args.mode = 'clone';
-  await assert.rejects(fetchPage(url, opts), /Clone mode/u);
-  opts.args.mode = 'jina';
-  await assert.rejects(fetchPage('https://localhost/', opts), /public URL/u);
   opts.args.mode = 'raw';
+
   const raw = await fetchPage(repo, opts);
+
   assert.equal(raw.text, '<html>raw</html>');
   assert.equal(raw.note, 'HTTP 404');
 });
 
-test('removes fragments, decodes response charsets and strips inline images except in raw mode', async t => {
+test('decodes the declared charset after stripping the fragment', async t => {
   const opts = options(await temporary(t));
-  const image = `data:image/png;base64,${'a'.repeat(250)}`;
 
   const takeRequest = respond(
     t,
     new Response(Buffer.from('# Café', 'latin1'), {
       headers: {'Content-Type': 'text/plain; charset=windows-1252'},
     }),
-    new Response(`![test](${image})`, {
-      headers: {'Content-Type': 'text/plain; charset=unsupported'},
-    }),
-    new Response(image),
   );
 
   const first = await fetchPage(`${url}#part`, opts);
+
   assert.equal(first.title, 'Café');
   assert.equal(takeRequest().url, url);
+});
+
+test('strips inline images with an unsupported charset', async t => {
+  const opts = options(await temporary(t));
+  const image = `data:image/png;base64,${'a'.repeat(250)}`;
+
+  respond(
+    t,
+    new Response(`![test](${image})`, {
+      headers: {'Content-Type': 'text/plain; charset=unsupported'},
+    }),
+  );
+
   const nextPage = await fetchPage(`${url}/2`, opts);
+
   assert.equal(nextPage.text, '![test](data:(omitted))');
+});
+
+test('keeps inline images in raw mode', async t => {
+  const opts = options(await temporary(t));
+  const image = `data:image/png;base64,${'a'.repeat(250)}`;
+  respond(t, new Response(image));
   opts.args.mode = 'raw';
+
   const raw = await fetchPage(url, opts);
+
   assert.equal(raw.text, image);
 });
 
-test('full mode keeps navigation, resolves links and removes scripts and styles', async t => {
+test('preserves navigation with resolved links in full mode', async t => {
   const opts = options(await temporary(t));
   opts.args.mode = 'full';
 
@@ -70,58 +111,90 @@ test('full mode keeps navigation, resolves links and removes scripts and styles'
     html(
       '<html><head><title> Full </title><base href="/docs/"></head><body><nav>Menu</nav><a href="intro">Start</a><script>hidden</script><style>hidden</style></body></html>',
     ),
-    html(
-      '<html><head><base href="http://["></head><body><a href="//[">Broken</a><a href="/ok">OK</a></body></html>',
-    ),
-    html('<html><body><script>app()</script></body></html>'),
   );
 
   const first = await fetchPage(url, opts);
+
   assert.equal(first.title, 'Full');
   assert.match(first.text, /Menu/u);
   assert.match(first.text, /https:\/\/example.org\/docs\/intro/u);
   assert.doesNotMatch(first.text, /hidden/u);
   assert.match(first.note ?? '', /JavaScript/u);
+});
+
+test('recovers from an invalid base URL', async t => {
+  const opts = options(await temporary(t));
+  opts.args.mode = 'full';
+
+  respond(
+    t,
+    html(
+      '<html><head><base href="http://["></head><body><a href="//[">Broken</a><a href="/ok">OK</a></body></html>',
+    ),
+  );
+
   const invalid = await fetchPage(`${url}/invalid`, opts);
+
   assert.ok(invalid.text.includes('[Broken](//[)'));
   assert.ok(invalid.text.includes('https://example.org/ok'));
+});
+
+test('rejects a script-only page', async t => {
+  const opts = options(await temporary(t));
+  opts.args.mode = 'full';
+
+  respond(t, html('<html><body><script>app()</script></body></html>'));
+
   await assert.rejects(fetchPage(`${url}/empty`, opts), /No readable content/u);
 });
 
-test('clean mode uses the article when sufficient and recovers link-heavy documentation', async t => {
+test('prefers the article over navigation', async t => {
   const opts = options(await temporary(t));
 
   const paragraph =
     '<p>This option defines the time, in seconds, before the client closes a connection.</p>';
-
-  const list = Array.from(
-    {length: 50},
-    (_, i) => `<li><a href="/reference/${i}">API reference chapter number ${i}</a></li>`,
-  ).join('');
-
-  const docs = (n: number): string =>
-    `<html><head><title>Test</title></head><body><main><section><h2>Introduction</h2>${paragraph.repeat(n)}</section><section><h2>Settings</h2><ul>${list}</ul></section></main></body></html>`;
 
   respond(
     t,
     html(
       `<html><head><title>Guide</title></head><body><nav>Skip menu</nav><article>${paragraph.repeat(12)}</article></body></html>`,
     ),
-    html(docs(3)),
-    html(docs(8)),
-    html('<html><body><p>Short page</p></body></html>'),
   );
 
   const article = await fetchPage(url, opts);
+
   assert.doesNotMatch(article.text, /Skip menu/u);
   assert.match(article.text, /client closes/u);
+});
 
-  for (const n of [3, 8]) {
+for (const n of [3, 8]) {
+  test(`recovers documentation with ${n} paragraphs`, async t => {
+    const opts = options(await temporary(t));
+
+    const paragraph =
+      '<p>This option defines the time, in seconds, before the client closes a connection.</p>';
+
+    const list = Array.from(
+      {length: 50},
+      (_, i) => `<li><a href="/reference/${i}">API reference chapter number ${i}</a></li>`,
+    ).join('');
+
+    const docs = `<html><head><title>Test</title></head><body><main><section><h2>Introduction</h2>${paragraph.repeat(n)}</section><section><h2>Settings</h2><ul>${list}</ul></section></main></body></html>`;
+
+    respond(t, html(docs));
+
     const result = await fetchPage(`${url}/${n}`, opts);
+
     assert.match(result.text, /API reference chapter number 49/u);
-  }
+  });
+}
+
+test('keeps a short readable page', async t => {
+  const opts = options(await temporary(t));
+  respond(t, html('<html><body><p>Short page</p></body></html>'));
 
   const short = await fetchPage(`${url}/short`, opts);
+
   assert.equal(short.text, 'Short page');
 });
 
@@ -146,7 +219,6 @@ test('falls back to the original page if extraction fails and stops an unrespons
   class SlowWorker extends PassThrough {
     public stdout = new PassThrough();
     public stderr = new PassThrough();
-
     public constructor() {
       super();
 
@@ -156,7 +228,6 @@ test('falls back to the original page if extraction fails and stops an unrespons
 
       launched.resolve(true);
     }
-
     public terminate(): Promise<number> {
       stop();
       this.emit('exit', 1);
@@ -181,11 +252,16 @@ test('falls back to the original page if extraction fails and stops an unrespons
   const pending = fetchPage(url, opts);
   await launched.promise;
   t.mock.timers.tick(10_000);
+
   const result = await pending;
+
   assert.equal(result.text, 'Fallback');
   assert.equal(stop.mock.callCount(), 1);
+
   unavailable = true;
+
   const retry = await fetchPage(`${url}/retry`, opts);
+
   assert.equal(retry.text, 'Retry');
 });
 
@@ -194,26 +270,31 @@ test('decodes an HTML meta charset and uses the original body when there is no a
   t.mock.method(Readability.prototype, 'parse', () => null);
   const source = '<html><meta charset="windows-1252"><p>Café</p></html>';
   respond(t, new Response(Buffer.from(source, 'latin1'), {headers: {'Content-Type': 'text/html'}}));
+
   const page = await fetchPage(url, opts);
+
   assert.match(page.text, /Café/u);
 });
 
-test('reports saved images and other binary files without embedding them', async t => {
+test('saves an image without embedding it', async t => {
   const opts = options(await temporary(t));
-
-  respond(
-    t,
-    new Response('png', {headers: {'Content-Type': 'image/png'}}),
-    new Response('zip', {headers: {'Content-Type': 'application/zip'}}),
-  );
+  respond(t, new Response('png', {headers: {'Content-Type': 'image/png'}}));
 
   const image = await fetchPage(url, opts);
+
   assert.equal(image.title, 'image/png · 1 KiB');
   assert.equal(image.text, '');
   assert.match(image.note ?? '', /use read/u);
   assert.ok(image.file);
   assert.equal(await readFile(image.file, 'utf8'), 'png');
+});
+
+test('reports the path to a downloaded archive', async t => {
+  const opts = options(await temporary(t));
+  respond(t, new Response('zip', {headers: {'Content-Type': 'application/zip'}}));
+
   const archive = await fetchPage(`${url}/zip`, opts);
+
   assert.equal(archive.note, `Saved to ${archive.file}`);
 });
 
@@ -245,27 +326,51 @@ const document = (): Buffer<ArrayBuffer> => {
   return Buffer.from(pdf);
 };
 
-test('reads PDF text in page order, deduplicates selections and flags blank pages', async t => {
+test('extracts PDF pages in document order', async t => {
   const opts = options(await temporary(t));
   respond(t, new Response(document(), {headers: {'Content-Type': 'application/pdf'}}));
   opts.signal = t.signal;
+
   const all = await fetchPage(url, opts);
+
   assert.equal(all.pages, '3/3 pages');
   assert.equal(all.title, 'Guide');
   assert.match(all.text, /First\nLine/u);
+});
+
+test('deduplicates overlapping page selections', async t => {
+  const opts = options(await temporary(t));
+  respond(t, new Response(document(), {headers: {'Content-Type': 'application/pdf'}}));
+  opts.signal = t.signal;
   opts.args.pages = '2, 1-2';
+
   const selection = await fetchPage(url, opts);
+
   assert.equal(selection.pages, '2/3 pages');
   assert.ok(selection.text.indexOf('First') < selection.text.indexOf('Second'));
-  opts.args.pages = '3';
-  const blank = await fetchPage(url, opts);
-  assert.match(blank.text, /No text layer/u);
+});
 
-  for (const pages of ['a', '0', '3-1', '4']) {
+test('flags a page without a text layer', async t => {
+  const opts = options(await temporary(t));
+  respond(t, new Response(document(), {headers: {'Content-Type': 'application/pdf'}}));
+  opts.signal = t.signal;
+  opts.args.pages = '3';
+
+  const blank = await fetchPage(url, opts);
+
+  assert.match(blank.text, /No text layer/u);
+});
+
+for (const pages of ['a', '0', '3-1', '4']) {
+  test(`rejects invalid PDF selection ${pages}`, async t => {
+    const opts = options(await temporary(t));
+    respond(t, new Response(document(), {headers: {'Content-Type': 'application/pdf'}}));
+    opts.signal = t.signal;
+
     opts.args.pages = pages;
     await assert.rejects(fetchPage(url, opts), /page.*Original PDF/u);
-  }
-});
+  });
+}
 
 test('text extraction survives metadata failures', async t => {
   const opts = options(await temporary(t));
@@ -277,7 +382,9 @@ test('text extraction survives metadata failures', async t => {
 
   await pdf.loadingTask.destroy();
   respond(t, new Response(document(), {headers: {'Content-Type': 'application/pdf'}}));
+
   const page = await fetchPage(url, opts);
+
   assert.equal(page.title, '');
   assert.match(page.text, /First/u);
 });
