@@ -93,7 +93,9 @@ test('repairs malformed metadata but surfaces unexpected filesystem failures', a
   const meta = path.join(opts.root, 'pages', `${hash(`clean:${url.href}`)}.json`);
   respond(t, new Response('replacement'), new Response('replacement'));
 
-  for (const invalid of ['{', JSON.stringify({name: '../secret'})]) {
+  await save(path.join(opts.root, 'secret'), 'private contents', t.signal);
+
+  for (const invalid of ['{', JSON.stringify({kind: 'text', name: '../secret'})]) {
     await save(meta, invalid, t.signal);
     const result = await download(url, opts);
     assert.equal(result.cached, false);

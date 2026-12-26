@@ -90,7 +90,7 @@ test('marks total failure and limits error messages', async t => {
   assert.equal(result.usage, undefined);
 });
 
-test('does not deliver stale updates or convert a cancellation into a result', async () => {
+test('does not deliver stale updates or convert a cancellation into a result', async t => {
   const controller = new AbortController();
 
   const run = batch(
@@ -104,15 +104,10 @@ test('does not deliver stale updates or convert a cancellation into a result', a
     settings,
   );
 
-  const pending = run(
-    'id',
-    {urls: ['url']},
-    controller.signal,
-    () => assert.fail('Unexpected update'),
-    ctx,
-  );
-
+  const onUpdate = t.mock.fn();
+  const pending = run('id', {urls: ['url']}, controller.signal, onUpdate, ctx);
   await assert.rejects(pending, {name: 'AbortError'});
+  assert.equal(onUpdate.mock.callCount(), 0);
 });
 
 test('normalizes titles and formats notes for downloads without inline content', async t => {

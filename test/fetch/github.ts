@@ -22,30 +22,39 @@ interface Reply {
   abort?: AbortController;
 }
 
-const commands = (t: TestContext, ...replies: Reply[]): string[][] => {
+const commands = (
+  t: TestContext,
+  ...replies: Reply[]
+): {calls: string[][]; directories: (string | undefined)[]} => {
   const calls: string[][] = [];
+  const directories: (string | undefined)[] = [];
 
-  const spawn = t.mock.method(children, 'spawn', (name: string, args: string[]) => {
-    calls.push([name, ...args]);
-    const reply = replies.shift();
-    assert.ok(reply, `Unexpected command: ${name} ${args.join(' ')}`);
+  const spawn = t.mock.method(
+    children,
+    'spawn',
+    (name: string, args: string[], {cwd}: {cwd?: string}) => {
+      calls.push([name, ...args]);
+      directories.push(cwd);
+      const reply = replies.shift();
+      assert.ok(reply, `Unexpected command: ${name} ${args.join(' ')}`);
 
-    const child = Object.assign(new children.ChildProcess(), {
-      stdout: new PassThrough(),
-      stderr: new PassThrough(),
-      pid: reply.pid,
-      kill: () => child.emit('close', null),
-    });
+      const child = Object.assign(new children.ChildProcess(), {
+        stdout: new PassThrough(),
+        stderr: new PassThrough(),
+        pid: reply.pid,
+        kill: () => child.emit('close', null),
+      });
 
-    queueMicrotask(() => {
-      reply.abort?.abort();
-      child.stderr.once('end', () => child.emit('close', reply.code ?? 0));
-      child.stderr.end(reply.err ?? '');
-      child.stdout.end(reply.out ?? '');
-    });
+      queueMicrotask(() => {
+        reply.abort?.abort();
+        child.stderr.once('end', () => child.emit('close', reply.code ?? 0));
+        child.stderr.end(reply.err ?? '');
+        child.stdout.end(reply.out ?? '');
+      });
 
-    return child;
-  });
+      return child;
+    },
+  );
 
   syncBuiltinESMExports();
 
@@ -54,7 +63,7 @@ const commands = (t: TestContext, ...replies: Reply[]): string[][] => {
     syncBuiltinESMExports();
   });
 
-  return calls;
+  return {calls, directories};
 };
 
 const read = (suffix: string, opts: Options): ReturnType<typeof fetchPage> => {
@@ -110,7 +119,7 @@ test('fetches a sorted directory and raw README through gh instead of downloadin
     {type: 'dir', name: 'app'},
   ];
 
-  const calls = commands(t, {out: JSON.stringify(entries)}, {out: 'Hello'});
+  const {calls} = commands(t, {out: JSON.stringify(entries)}, {out: 'Hello'});
   respond(t);
   const opts = options(await temporary(t));
   opts.signal = t.signal;
@@ -146,7 +155,7 @@ test('handles truncated directories, unavailable README files and non-directory 
 test('resolves slash-containing refs by longest match only after 404', async t => {
   const heads = [{ref: 'refs/heads/topic/v2'}, {ref: 'refs/heads/topic/v2/docs'}];
 
-  const calls = commands(
+  const {calls} = commands(
     t,
     notFound,
     {out: JSON.stringify(heads)},
@@ -212,7 +221,7 @@ test('renders CLI issues and PRs with reviews and comments sorted together', asy
     reviews: [{submittedAt: '2025-03-01', state: 'APPROVED', body: 'Earlier'}],
   };
 
-  const calls = commands(t, {out: JSON.stringify({state: 'CLOSED'})}, {out: JSON.stringify(pr)});
+  const {calls} = commands(t, {out: JSON.stringify({state: 'CLOSED'})}, {out: JSON.stringify(pr)});
   const opts = options('');
   const issue = await read('/issues/1', opts);
   assert.equal(issue.text, '**Issue #1** · CLOSED · @?\n\n(no description)');
@@ -287,7 +296,7 @@ test('clones once, reports progress, reuses the checkout and refreshes without o
     'Receiving objects: 90%, 2.0 MiB | 1.0 MiB/s',
   ].join('\n');
 
-  const calls = commands(t, refs, {err: progress}, refs, {});
+  const {calls} = commands(t, refs, {err: progress}, refs, {});
   const first = await read('', opts);
   assert.equal(first.repo, 'org/demo@main');
   assert.ok(first.file);
@@ -359,10 +368,13 @@ test('rejects symlinks outside the checkout and into its Git metadata', async t 
 
 test('fetches an explicit commit shallowly and checks out detached HEAD', async t => {
   const opts = await clone(t);
-  const calls = commands(t, refs, {}, {}, {}, {});
+  const {calls, directories} = commands(t, refs, {}, {}, {}, {});
   const sha = 'a'.repeat(40);
   const checkout = await read(`/tree/${sha}`, opts);
   assert.equal(checkout.repo, `org/demo@${sha}`);
+  const dir = checkout.file;
+  assert.ok(dir);
+  assert.deepEqual(directories, [path.dirname(dir), dir, dir, dir, dir]);
 
   assert.deepEqual(
     calls.map(args => args[3]),
@@ -399,7 +411,7 @@ test('preserves the git error if removing a partial checkout also fails', async 
 
 test('replaces stale or invalid checkout pointers rather than trusting their paths', async t => {
   const opts = await clone(t);
-  commands(t, refs, {}, {}, {});
+  commands(t, refs, {}, {}, {}, {}, {});
   const first = await read('', opts);
   assert.ok(first.file);
   const parent = path.dirname(first.file);
@@ -409,8 +421,17 @@ test('replaces stale or invalid checkout pointers rather than trusting their pat
   const files = await readdir(parent);
   const pointer = files.find(name => name.startsWith('.demo@'));
   assert.ok(pointer);
-  await writeFile(path.join(parent, pointer), JSON.stringify('../other'));
-  const third = await read('', opts);
-  assert.equal(third.cached, false);
-  assert.notEqual(third.file, second.file);
+  assert.ok(second.file);
+
+  for (const name of ['../other', 'foreign', `${path.basename(second.file)}/nested`]) {
+    const other = path.join(parent, name);
+    await mkdir(path.join(other, '.git'), {recursive: true});
+    await writeFile(path.join(other, 'README.md'), 'foreign checkout');
+    await writeFile(path.join(parent, pointer), JSON.stringify(name));
+    const fresh = await read('', opts);
+    assert.equal(fresh.cached, false);
+    assert.notEqual(fresh.file, second.file);
+    assert.notEqual(fresh.file, other);
+    assert.doesNotMatch(fresh.text, /foreign checkout/u);
+  }
 });
