@@ -1,6 +1,6 @@
 {
   "name": "@k03mad/pi-tool-web",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "Search the web and read pages, PDFs and GitHub repositories in Pi with parallel requests and a per-session cache",
   "keywords": [
     "pi-extension",
@@ -28,6 +28,7 @@
   },
   "scripts": {
     "lint": "oxlint && oxfmt -c node_modules/@k03mad/oxlint-config/.oxfmtrc.json --check && tsc",
+    "test": "node --config-file --test",
     "prepare": "husky || true"
   },
   "dependencies": {

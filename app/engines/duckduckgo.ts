@@ -32,11 +32,13 @@ export const duckduckgo = async (opts: SearchOptions): Promise<Result> => {
   for (const result of doc.querySelectorAll('.result:not(.result--ad)')) {
     const link = result.querySelector('a.result__a[href]');
 
-    if (!link) {
+    const href = link?.getAttribute('href');
+
+    if (!link || !href) {
       continue;
     }
 
-    let target = URL.parse(link.getAttribute('href') ?? '', url);
+    let target = URL.parse(href, url);
 
     if (target?.pathname === '/l/' && /(^|\.)duckduckgo\.com$/.test(target.hostname)) {
       target = URL.parse(target.searchParams.get('uddg') ?? '');
@@ -48,7 +50,7 @@ export const duckduckgo = async (opts: SearchOptions): Promise<Result> => {
 
     rows.push({
       url: target.href,
-      title: link.textContent?.trim() ?? '',
+      title: link.textContent.trim(),
       snippet: result.querySelector('.result__snippet')?.textContent ?? '',
     });
   }

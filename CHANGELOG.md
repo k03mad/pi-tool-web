@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.6]
+
+### Fixed
+
+- `web_search` now skips empty DuckDuckGo links instead of listing the search page itself as a result.
+
 ## [0.2.5]
 
 ### Fixed
