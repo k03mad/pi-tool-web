@@ -1,5 +1,5 @@
-import {hits, post} from '../search-api.ts';
-import type {Result, SearchOptions} from '../types.ts';
+import type {Result, SearchOptions} from '../lib/types.ts';
+import {hits, post} from '../search/api.ts';
 
 export const tavily = async (opts: SearchOptions): Promise<Result> => {
   const {query, limit, include, exclude, recency, signal} = opts;

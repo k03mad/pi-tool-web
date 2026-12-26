@@ -1,5 +1,5 @@
-import {allowed, cooldown, days, hits, mcp, post} from '../search-api.ts';
-import {type Result, type SearchOptions, status} from '../types.ts';
+import {type Result, type SearchOptions, status} from '../lib/types.ts';
+import {allowed, cooldown, days, hits, mcp, post} from '../search/api.ts';
 
 export const exa = async (opts: SearchOptions): Promise<Result> => {
   const {query, limit, include, exclude, recency, signal} = opts;

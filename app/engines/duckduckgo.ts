@@ -1,6 +1,6 @@
-import {hits} from '../search-api.ts';
-import {request} from '../storage.ts';
-import type {Result, SearchOptions} from '../types.ts';
+import {request} from '../lib/storage.ts';
+import type {Result, SearchOptions} from '../lib/types.ts';
+import {hits} from '../search/api.ts';
 
 export const duckduckgo = async (opts: SearchOptions): Promise<Result> => {
   const {query, include, exclude, recency, signal} = opts;

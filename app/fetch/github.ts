@@ -5,8 +5,14 @@ import {createInterface} from 'node:readline';
 
 import {withFileMutationQueue} from '@earendil-works/pi-coding-agent';
 
-import {directory, hash, request, save} from './storage.ts';
-import {ignoreMissing, missing, type Options, type Result, status as httpStatus} from './types.ts';
+import {directory, hash, request, save} from '../lib/storage.ts';
+import {
+  ignoreMissing,
+  missing,
+  type Options,
+  type Result,
+  status as httpStatus,
+} from '../lib/types.ts';
 
 interface Repository {
   owner: string;

@@ -1,11 +1,10 @@
-import type {Provider} from './config.ts';
-import {duckduckgo} from './engines/duckduckgo.ts';
-import {exa} from './engines/exa.ts';
-import {openai, subscription} from './engines/openai.ts';
-import {tavily} from './engines/tavily.ts';
-import {tinyfish} from './engines/tinyfish.ts';
-import {you} from './engines/you.ts';
-import {cooldown, timedOut} from './search-api.ts';
+import {duckduckgo} from '../engines/duckduckgo.ts';
+import {exa} from '../engines/exa.ts';
+import {openai, subscription} from '../engines/openai.ts';
+import {tavily} from '../engines/tavily.ts';
+import {tinyfish} from '../engines/tinyfish.ts';
+import {you} from '../engines/you.ts';
+import type {Provider} from '../lib/config.ts';
 import {
   message,
   status,
@@ -13,7 +12,9 @@ import {
   type Options,
   type Result,
   type SearchArgs,
-} from './types.ts';
+} from '../lib/types.ts';
+
+import {cooldown, timedOut} from './api.ts';
 
 const engines = {openai, exa, you, tinyfish, tavily, duckduckgo};
 

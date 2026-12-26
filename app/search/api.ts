@@ -1,6 +1,6 @@
-import type {Item} from './engines/openai.ts';
-import {request} from './storage.ts';
-import {type Usage, status, type SearchOptions} from './types.ts';
+import type {Item} from '../engines/openai.ts';
+import {request} from '../lib/storage.ts';
+import {type Usage, status, type SearchOptions} from '../lib/types.ts';
 
 interface Hit {
   url: string;

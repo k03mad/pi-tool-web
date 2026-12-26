@@ -1,9 +1,10 @@
 import {Worker} from 'node:worker_threads';
 
-import {jina} from './engines/jina.ts';
+import {jina} from '../engines/jina.ts';
+import {download} from '../lib/storage.ts';
+import {message, type Options, type Result} from '../lib/types.ts';
+
 import {github} from './github.ts';
-import {download} from './storage.ts';
-import {message, type Options, type Result} from './types.ts';
 
 const stripImages = (text: string): string =>
   text.replaceAll(/data:[\w/+.-]+;base64,[A-Za-z0-9+/=]{200,}/g, 'data:(omitted)');

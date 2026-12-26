@@ -1,12 +1,12 @@
 import type {ExtensionAPI} from '@earendil-works/pi-coding-agent';
 
-import {settings} from './app/config.ts';
-import {fetchPage} from './app/fetch.ts';
-import {fetchParams, searchParams} from './app/parameters.ts';
-import {renderCall, renderResult} from './app/render.ts';
-import {batch} from './app/results.ts';
-import {search} from './app/search.ts';
-import type {Details} from './app/types.ts';
+import {fetchPage} from './fetch/page.ts';
+import {settings} from './lib/config.ts';
+import {fetchParams, searchParams} from './lib/parameters.ts';
+import {renderCall, renderResult} from './lib/render.ts';
+import {batch} from './lib/results.ts';
+import type {Details} from './lib/types.ts';
+import {search} from './search/router.ts';
 
 export default function toolWeb(pi: ExtensionAPI): void {
   pi.on('session_start', async (_event, ctx) => {

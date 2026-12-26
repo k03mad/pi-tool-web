@@ -1,5 +1,5 @@
-import {allowed, events, post} from '../search-api.ts';
-import type {Result, SearchOptions} from '../types.ts';
+import type {Result, SearchOptions} from '../lib/types.ts';
+import {allowed, events, post} from '../search/api.ts';
 
 const cleanURL = (url: string): string => {
   const parsed = URL.parse(url);

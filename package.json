@@ -19,10 +19,7 @@
     "url": "git+https://github.com/k03mad/pi-tool-web.git"
   },
   "files": [
-    "app/*.ts",
-    "app/defuddle.js",
-    "app/engines/*.ts",
-    "index.ts",
+    "app",
     "CHANGELOG.md"
   ],
   "type": "module",
@@ -65,7 +62,7 @@
   },
   "pi": {
     "extensions": [
-      "./index.ts"
+      "./app/index.ts"
     ],
     "image": "https://raw.githubusercontent.com/k03mad/pi-tool-web/master/screenshot.svg"
   }

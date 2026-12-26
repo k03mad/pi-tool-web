@@ -1,5 +1,5 @@
-import {days, hits, mcp} from '../search-api.ts';
-import type {Result, SearchOptions} from '../types.ts';
+import type {Result, SearchOptions} from '../lib/types.ts';
+import {days, hits, mcp} from '../search/api.ts';
 
 export const tinyfish = async (opts: SearchOptions): Promise<Result> => {
   const {query, include, exclude, recency, signal} = opts;

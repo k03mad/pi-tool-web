@@ -3,8 +3,8 @@ import {readFile} from 'node:fs/promises';
 import {BlockList} from 'node:net';
 import paths from 'node:path';
 
-import {cacheableURL, hash, request, save} from '../storage.ts';
-import {missing, type Result, type Options, status} from '../types.ts';
+import {cacheableURL, hash, request, save} from '../lib/storage.ts';
+import {missing, type Result, type Options, status} from '../lib/types.ts';
 
 const nonPublic = new BlockList();
 
