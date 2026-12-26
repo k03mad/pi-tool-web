@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.7]
+
+### Changed
+
+- `web_search` and `web_fetch` now use the current Pi rendering API for tool calls, results and execution errors.
+
 ## [0.2.6]
 
 ### Fixed

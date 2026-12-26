@@ -105,12 +105,15 @@ test('summarizes downloads, cache hits, cloned repos, errors and saved batches',
   );
 });
 
-test('falls back to plain text for historical results without details', () => {
+test('shows Pi execution errors with empty details before any web results exist', t => {
   const opts = {expanded: false, isPartial: false};
-  const legacy = {content: [{type: 'text', text: 'Old\noutput'}]} as AgentToolResult<Details>;
-  assert.equal(text(renderResult(legacy, opts, theme, {isError: true})), 'Old\noutput');
-  const incomplete = JSON.parse('{"content":[{"type":"text"}]}');
-  assert.equal(text(renderResult(incomplete, opts, theme, {isError: false})), '');
-  legacy.content = [];
-  assert.equal(text(renderResult(legacy, opts, theme, {isError: false})), '');
+
+  const error: AgentToolResult<Record<string, never>> = {
+    content: [{type: 'text', text: 'Operation aborted'}],
+    details: {},
+  };
+
+  const fg = t.mock.method(theme, 'fg');
+  assert.equal(text(renderResult(error, opts, theme, {isError: true})), 'Operation aborted');
+  assert.deepEqual(fg.mock.calls[0]?.arguments, ['error', 'Operation aborted']);
 });

@@ -40,7 +40,7 @@ export const renderCall =
       : [args.mode !== 'clean' && args.mode, args.pages, args.refresh && 'refresh'];
 
     const meta = clean(join(filters));
-    const prompt = context?.expanded ? label : stripTerminalSequences(truncateToWidth(label, 100));
+    const prompt = context.expanded ? label : stripTerminalSequences(truncateToWidth(label, 100));
 
     const text = `${theme.fg('toolTitle', theme.bold(name))} ${theme.fg(
       'accent',
@@ -86,18 +86,18 @@ const summary = (row: Row, searching: boolean, many: boolean): string => {
 };
 
 export const renderResult = (
-  result: AgentToolResult<Details>,
+  result: AgentToolResult<Details | Record<string, never>>,
   {expanded, isPartial}: ToolRenderResultOptions,
   theme: Theme,
   context: {isError: boolean},
 ): Text => {
-  const {rows, searching, output} = result.details ?? {};
+  const {rows, searching, output} = result.details;
 
   const body = (): string =>
-    plain(result.content?.[0]?.type === 'text' ? result.content[0].text : '');
+    plain(result.content[0]?.type === 'text' ? result.content[0].text : '');
 
   if (!rows) {
-    return new Text(theme.fg(context?.isError ? 'error' : 'toolOutput', body()), 0, 0);
+    return new Text(theme.fg(context.isError ? 'error' : 'toolOutput', body()), 0, 0);
   }
 
   const many = rows.length > 1;
