@@ -23,18 +23,21 @@ export interface Item {
   content?: {type: string; text?: string; annotations?: Source[]}[];
 }
 
+export const isSubscription = (
+  model: SearchOptions['model'],
+  registry: SearchOptions['registry'],
+): boolean =>
+  model !== undefined &&
+  (model.provider === 'openai' || model.provider === 'openai-codex') &&
+  registry.isUsingOAuth(model);
+
 export const subscription = (
   registry: SearchOptions['registry'],
   families: readonly string[],
 ): SearchOptions['model'] => {
   const models = registry
     .getAvailable()
-    .filter(
-      m =>
-        ['openai-codex', 'openai'].includes(m.provider) &&
-        registry.isUsingOAuth(m) &&
-        (!m.type || m.type === 'chat'),
-    );
+    .filter(m => (!m.type || m.type === 'chat') && isSubscription(m, registry));
 
   models.sort(
     (a, b) =>

@@ -23,6 +23,70 @@ const setup = (t: TestContext, providers: Provider[]): Options<SearchArgs> => {
 
 const success = (): Response => Response.json({results: [{url: 'https://docs.org'}]});
 
+const chat = (provider: string | undefined, oauth = true): ExtensionContext => {
+  const model = provider && {provider, id: 'chat'};
+
+  return {
+    model,
+    modelRegistry: {
+      getAvailable: () => [
+        {provider: 'openai-codex', id: 'gpt-6-astra', baseUrl: 'https://example.org'},
+      ],
+      isUsingOAuth: (candidate: unknown) => candidate !== model || oauth,
+      getApiKeyAndHeaders: () => Promise.resolve({ok: true, apiKey: 'test'}),
+    },
+  } as unknown as ExtensionContext;
+};
+
+for (const [label, provider, oauth] of [
+  ['a DeepSeek chat', 'deepseek', true],
+  ['an API-key OpenAI chat', 'openai', false],
+  ['no active model', undefined, true],
+] as const) {
+  test(`auto skips an available ChatGPT subscription with ${label}`, async t => {
+    const opts = setup(t, ['openai', 'tavily']);
+    opts.ctx = chat(provider, oauth);
+    const takeRequest = respond(t, success());
+
+    const result = await search('query', opts);
+
+    assert.equal(result.provider, 'tavily');
+    assert.deepEqual(result.attempts, [{label: 'tavily'}]);
+    assert.equal(takeRequest().url, 'https://api.tavily.com/search');
+  });
+
+  test(`explicit OpenAI search sends no request with ${label}`, async t => {
+    const opts = setup(t, ['openai', 'tavily']);
+    opts.ctx = chat(provider, oauth);
+    opts.args.provider = 'openai';
+    const fetch = t.mock.method(globalThis, 'fetch', success);
+
+    await assert.rejects(search('query', opts), /OpenAI chat/u);
+
+    assert.equal(fetch.mock.callCount(), 0);
+  });
+}
+
+for (const provider of ['openai', 'openai-codex']) {
+  test(`auto uses a Codex subscription for a signed-in ${provider} chat`, async t => {
+    const opts = setup(t, ['openai', 'tavily']);
+    opts.ctx = chat(provider);
+
+    const output = [
+      {type: 'web_search_call', action: {sources: [{url: 'https://docs.org'}]}},
+      {type: 'message', content: [{type: 'output_text', text: 'Answer'}]},
+    ];
+
+    const takeRequest = respond(t, Response.json({output}));
+
+    const result = await search('query', opts);
+
+    const request = await takeRequest().json();
+    assert.equal(result.provider, 'openai');
+    assert.equal(request.model, 'gpt-6-astra');
+  });
+}
+
 test('passes include and exclude domains to the first available provider', async t => {
   const opts = setup(t, ['openai', 'tavily', 'exa']);
   process.env['EXA_API_KEY'] = 'test';
@@ -74,12 +138,14 @@ test('a successful explicit retry clears the automatic cooldown', async t => {
   assert.deepEqual(automatic.attempts, [{label: 'tavily'}]);
 });
 
-test('reports a missing subscription', async t => {
+test('reports when no subscription model matches the configured search families', async t => {
   const opts = setup(t, ['openai']);
+  opts.ctx = chat('openai');
+  opts.settings.openaiFamilies = ['luna'];
 
   respond(t);
 
-  await assert.rejects(search('query', opts), /No supported/u);
+  await assert.rejects(search('query', opts), /supported search model/u);
 });
 
 test('refuses a disabled provider', async t => {
@@ -96,6 +162,7 @@ test('an explicit provider never falls back and identifies the selected subscrip
   opts.args.provider = 'openai';
 
   opts.ctx = {
+    model: {provider: 'openai'},
     modelRegistry: {
       getAvailable: () => [{provider: 'openai', id: 'gpt-6-astra'}],
       isUsingOAuth: () => true,

@@ -71,7 +71,7 @@ To override the defaults, add this section to `~/.pi/agent/ext-config.json`:
 }
 ```
 
-`providers` sets the search order and limits which providers the agent can select. OpenAI requires a supported ChatGPT sign-in in Pi and uses that subscription, even if the current chat uses another provider. Failed requests can send the same query to multiple providers. Keep sensitive data out of searches.
+`providers` sets the search order and limits which providers the agent can select. OpenAI search requires an `openai` or `openai-codex` chat with ChatGPT sign-in. It can use either provider’s subscription for the search. Failed requests can send the same query to multiple providers. Keep sensitive data out of searches.
 
 `openaiFamilies` sets the model family priority. Pi selects the newest available model from the first matching family.
 

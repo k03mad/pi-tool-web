@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.10]
+
+### Fixed
+
+- `web_search` now sends queries to OpenAI only when the current chat uses `openai` or `openai-codex` with ChatGPT sign-in, even when OpenAI is explicitly requested.
+
 ## [0.2.9]
 
 ### Changed

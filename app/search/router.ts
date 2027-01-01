@@ -1,6 +1,6 @@
 import {duckduckgo} from '../engines/duckduckgo.ts';
 import {exa} from '../engines/exa.ts';
-import {openai, subscription} from '../engines/openai.ts';
+import {isSubscription, openai, subscription} from '../engines/openai.ts';
 import {tavily} from '../engines/tavily.ts';
 import {tinyfish} from '../engines/tinyfish.ts';
 import {you} from '../engines/you.ts';
@@ -31,19 +31,24 @@ export const search = async (
     throw new Error('Provider disabled in tool-web settings');
   }
 
-  const model =
-    providers.includes('openai') && (provider === 'auto' || provider === 'openai')
-      ? subscription(registry, openaiFamilies)
-      : undefined;
-
-  const order = provider === 'auto' ? providers.filter(p => p !== 'openai' || model) : [provider];
+  const order = provider === 'auto' ? providers : [provider];
   const include = domains.filter(d => !d.startsWith('-'));
   const exclude = domains.filter(d => d.startsWith('-')).map(d => d.slice(1));
   const attempts: Attempt[] = [];
 
   for (const name of order) {
     signal?.throwIfAborted();
-    const label = name === 'openai' && model ? model.id : name;
+
+    const model =
+      name === 'openai' && isSubscription(ctx.model, registry)
+        ? subscription(registry, openaiFamilies)
+        : undefined;
+
+    if (name === 'openai' && !model) {
+      continue;
+    }
+
+    const label = model?.id ?? name;
     const attempt: Attempt = {label};
     const remaining = (cooldowns.get(name) ?? 0) - Date.now();
 
@@ -90,7 +95,9 @@ export const search = async (
   }
 
   if (attempts.length === 0) {
-    throw new Error('No supported ChatGPT subscription model');
+    throw new Error(
+      'OpenAI search requires an OpenAI chat with ChatGPT sign-in and a supported search model',
+    );
   }
 
   throw new Error(attempts.map(a => `${a.label}: ${a.error}`).join('; '));
